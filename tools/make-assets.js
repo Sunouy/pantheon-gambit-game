@@ -4,15 +4,18 @@
  *
  * 产出：
  *   public/models/<unitKey>.glb   13 套「一棋子一建模」的专属 GLB
- *                                  （多 mesh / 多材质 / 内嵌专属 PNG 图腾贴图）
+ *                                  （多 mesh / 多材质 / 内嵌 4 张 PBR 贴纸）
  *   public/models/piece.glb       通用棋子（浏览器加载失败时的回退模板）
- *   public/textures/units/*.png   13 张棋子图腾贴图（界面图鉴 / 商店 / 详情卡图标）
+ *   public/models/manifest.json   模型清单（部件 / 三角面 / 4 张贴纸路径）
+ *   public/textures/units/*.png   13 × 4 张贴纸：颜色 / 浮雕法线 / 金属粗糙 / 符文辉光
  *   public/textures/board.png     8x4 棋盘基础贴图
  *   public/textures/piece.png     通用棋子石面贴图
+ *   public/textures/decal.png     圆形徽章贴纸（带 alpha，每枚棋子脚下一枚）
  *
  * 技术栈对应（作业要求）：
  *   GLB 模型      → 纯 Node 手写 glTF 2.0 JSON + GLB 二进制容器
- *   基础贴图      → 纯 Node 手写 PNG（zlib），内嵌进各自 GLB + 独立 PNG 供 UI 使用
+ *   基础贴图      → 纯 Node 手写 PNG（zlib），符号蒙版共用生成 4 张 PBR 贴纸
+ *                   （baseColor / normal / metallicRoughness / emissive）内嵌进 GLB
  *   Three.js      → public/vendor/*（本地化，无 CDN、无 npm）
  *   简单动画      → 材质名前缀 AnimSpin / AnimFloat / AnimPulse，浏览器侧据此驱动部件动画
  *
@@ -218,7 +221,7 @@ function pad4(buf, fill) {
  *  - tex   使用内嵌 PNG 作为 baseColorTexture
  *  - anim  材质名前缀 AnimSpin_ / AnimFloat_ / AnimPulse_，浏览器侧驱动部件动画
  */
-function buildGLB(name, parts, texturePNG) {
+function buildGLB(name, parts, texSet) {
   const P = [], N = [], U = [], I = [];
   const prims = [], materialIndex = new Map(), materials = [];
   parts.forEach((part, pi) => {
@@ -242,8 +245,14 @@ function buildGLB(name, parts, texturePNG) {
         },
         doubleSided: true
       };
-      if (part.tex) m.pbrMetallicRoughness.baseColorTexture = { index: 0 };
-      if (part.anim === 'Pulse' || part.tint) { m.emissiveFactor = [0, 0, 0]; }
+      if (part.tex) {
+        // 图腾徽章面吃满 4 张 PBR 贴纸；其余立体构件靠几何 + 环境光体现体积
+        m.pbrMetallicRoughness.baseColorTexture = { index: 0 };
+        m.pbrMetallicRoughness.metallicRoughnessTexture = { index: 2 };
+        m.normalTexture = { index: 1, scale: 1.4 };
+        m.emissiveTexture = { index: 3 };
+        m.emissiveFactor = [1, 1, 1];
+      } else if (part.anim === 'Pulse' || part.tint) { m.emissiveFactor = [0, 0, 0]; }
       mi = materials.length; materials.push(m); materialIndex.set(mk, mi);
     }
     prims.push({ baseV, countV: g.p.length / 3, baseI, countI: g.i.length, mat: mi, label: 'part_' + pi });
@@ -261,7 +270,7 @@ function buildGLB(name, parts, texturePNG) {
   const nrmView = addView(f32(N), 34962);
   const uvView = addView(f32(U), 34962);
   const idxView = addView(u16(I), 34963);
-  const imgView = addView(texturePNG, 0);
+  const imgViews = [texSet.base, texSet.normal, texSet.orm, texSet.glow].map(buf => addView(buf, 0));
   const bin = Buffer.concat(chunks);
 
   const accessors = [];
@@ -284,9 +293,10 @@ function buildGLB(name, parts, texturePNG) {
     nodes: [{ name: name, mesh: 0 }],
     meshes: [{ name: name + '_mesh', primitives: primitiveList }],
     materials,
-    textures: [{ sampler: 0, source: 0 }],
+    textures: imgViews.map((_, i) => ({ sampler: 0, source: i })),
     samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
-    images: [{ name: name + 'Sigil', mimeType: 'image/png', bufferView: imgView }],
+    images: ['BaseColor', 'Normal', 'MetallicRoughness', 'Emissive'].map((tag, i) =>
+      ({ name: name + '_' + tag, mimeType: 'image/png', bufferView: imgViews[i] })),
     accessors, bufferViews: views, buffers: [{ byteLength: bin.length }]
   };
   const jsonBuf = pad4(Buffer.from(JSON.stringify(gltf), 'utf8'), 0x20);
@@ -309,95 +319,176 @@ const COLORS = {
   aesir:   [111, 156, 240], jotunn: [226, 112, 95],
   olympus: [216, 180, 94],  fate:   [169, 130, 216]
 };
-/** 返回 pixel(x,y)。sig(kind,cx,cy) 判断该点是否落在符号上 */
-function sigilPNG(faction, kind) {
-  const [fr, fg, fb] = COLORS[faction] || COLORS.aesir;
-  return makePNG(64, 64, (x, y) => {
-    const cx = x - 31.5, cy = y - 31.5, r = Math.hypot(cx, cy);
-    // 外金环
-    if (r > 28 && r < 31) return [224, 190, 112, 255];
-    if (r > 31) return [18, 24, 44, 255];
-    // 径向渐变底
-    const k = clamp(1 - r / 30, 0, 1);
-    let R = 22 + fr * 0.34 * k, G = 28 + fg * 0.34 * k, B = 48 + fb * 0.34 * k;
-    // 细刻纹
-    if ((Math.abs(cx + cy) + Math.abs(cx - cy)) % 17 < 1 && r < 27) { R += 18; G += 18; B += 22; }
-    let on = false;
-    switch (kind) {
-      case 'shield':      // 盾形：上宽下尖
-        on = (Math.abs(cx) < 15 && cy > -14 && cy < 3) ||
-             (cy >= 3 && Math.abs(cx) < 15 - (cy - 3) * 1.35 && cy < 14);
-        on = on && !(Math.abs(cx) < 11 && cy > -10 && cy < -1 && Math.abs(cy + 5) > 3);
-        break;
-      case 'flame': {     // 三簇火苗
-        for (const [ox, h] of [[-9, 14], [0, 21], [9, 14]]) {
-          const dx = cx - ox, yy = -cy + 12;
-          if (yy > 0 && yy < h && Math.abs(dx) < (h - yy) * 0.34 + 1.5) on = true;
-        }
-        break; }
-      case 'thread':      // 螺旋 + 丝线
-        on = Math.abs(Math.hypot(cx, cy) - (9 + Math.atan2(cy, cx) * 2.6)) < 1.6 ||
-             (Math.abs(cy + 16) < 1.2 && Math.abs(cx) < 20);
-        break;
-      case 'bolt':        // 闪电折线
-        for (const [ax, ay, bx, by] of [[6,-20,-5,0],[-5,0,4,0],[4,0,-6,20]]) {
-          const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
-          const t = clamp(((cx - ax) * dx + (cy - ay) * dy) / L, 0, 1);
-          if (Math.hypot(cx - (ax + t * dx), cy - (ay + t * dy)) < 2.4) on = true;
-        }
-        break;
-      case 'eye': {       // 椭圆眼 + 瞳
-        const e = (cx / 18) ** 2 + (cy / 10) ** 2;
-        on = Math.abs(e - 1) < 0.28 || Math.hypot(cx, cy) < 4.5;
-        break; }
-      case 'boat':        // 船身 + 桅 + 波浪
-        on = (cy > 2 && cy < 11 && Math.abs(cx) < 18 - (cy - 2) * 0.9) ||
-             (Math.abs(cx) < 1.5 && cy > -18 && cy < 3) ||
-             (Math.abs(cy - 16) < 1.4 && Math.abs(Math.sin(cx / 4)) > 0.3);
-        break;
-      case 'snow': {      // 六角雪花
-        for (let a = 0; a < 6; a++) {
-          const th = a * Math.PI / 3, dx = Math.cos(th), dy = Math.sin(th);
-          const t = cx * dx + cy * dy, s = Math.abs(-cx * dy + cy * dx);
-          if (t > 0 && t < 19 && s < 1.5) on = true;
-          if (t > 11 && t < 17 && Math.abs(s - (t - 11) * 0.8) < 1.5) on = true;
-        }
-        break; }
-      case 'staff':       // 牧杖（竖线 + 顶部弯钩）
-        on = (Math.abs(cx + 3) < 1.8 && cy > -10 && cy < 18) ||
-             Math.abs(Math.hypot(cx + 3, cy + 10) - 7) < 1.8 && cx > -3;
-        break;
-      case 'apple':       // 苹果 + 叶
-        on = (Math.hypot(cx, cy - 3) < 14 && cy > -9) ||
-             (Math.abs(cx) < 1.6 && cy > -19 && cy < -9) ||
-             (Math.abs(cx - 6) < 6 && Math.abs(cy + 14) < 3 && Math.abs(cx - 6) + Math.abs(cy + 14) < 8);
-        break;
-      case 'allsee': {    // 巨眼 + 放射
-        const e = (cx / 20) ** 2 + (cy / 12) ** 2;
-        on = Math.abs(e - 1) < 0.2 || Math.hypot(cx, cy) < 6;
-        for (let a = 0; a < 12; a++) {
-          const th = a * Math.PI / 6, t = cx * Math.cos(th) + cy * Math.sin(th);
-          if (t > 20 && t < 27 && Math.abs(-cx * Math.sin(th) + cy * Math.cos(th)) < 1.1) on = true;
-        }
-        break; }
-      case 'crown':       // 王冠锯齿
-        on = (cy > 4 && cy < 12 && Math.abs(cx) < 20) ||
-             (cy > -10 && cy <= 4 && Math.abs((cx + 20) % 10 - 5) < (cy + 10) * 0.5);
-        break;
-      case 'sisters': {   // 三圆 + 连线
-        for (const ox of [-13, 0, 13]) if (Math.hypot(cx - ox, cy + 3) < 5.2) on = true;
-        on = on || (Math.abs(cy - 12) < 1.4 && Math.abs(cx) < 18);
-        break; }
-      case 'tentacle': {  // 螺旋触须
-        const a = Math.atan2(cy, cx), rr = Math.hypot(cx, cy);
-        on = Math.abs(rr - (3 + a * 3.4 + 10)) < 2.2 && a > -Math.PI;
-        break; }
-      case 'generic':
-        on = Math.abs(Math.abs(cx) - Math.abs(cy)) < 1.6 && Math.abs(cx) < 12;
-        break;
+const SIGIL_SIZE = 64;
+
+/** 符号蒙版：该像素是否落在神祇图腾上。颜色图 / 法线 / ORM / 辉光共用同一形状 */
+function sigilMask(kind, cx, cy) {
+  let on = false;
+  switch (kind) {
+    case 'shield':      // 盾形：上宽下尖
+      on = (Math.abs(cx) < 15 && cy > -14 && cy < 3) ||
+           (cy >= 3 && Math.abs(cx) < 15 - (cy - 3) * 1.35 && cy < 14);
+      on = on && !(Math.abs(cx) < 11 && cy > -10 && cy < -1 && Math.abs(cy + 5) > 3);
+      break;
+    case 'flame':       // 三簇火苗
+      for (const [ox, h] of [[-9, 14], [0, 21], [9, 14]]) {
+        const dx = cx - ox, yy = -cy + 12;
+        if (yy > 0 && yy < h && Math.abs(dx) < (h - yy) * 0.34 + 1.5) on = true;
+      }
+      break;
+    case 'thread':      // 螺旋 + 丝线
+      on = Math.abs(Math.hypot(cx, cy) - (9 + Math.atan2(cy, cx) * 2.6)) < 1.6 ||
+           (Math.abs(cy + 16) < 1.2 && Math.abs(cx) < 20);
+      break;
+    case 'bolt':        // 闪电折线
+      for (const [ax, ay, bx, by] of [[6,-20,-5,0],[-5,0,4,0],[4,0,-6,20]]) {
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        const t = clamp(((cx - ax) * dx + (cy - ay) * dy) / L, 0, 1);
+        if (Math.hypot(cx - (ax + t * dx), cy - (ay + t * dy)) < 2.4) on = true;
+      }
+      break;
+    case 'eye': {       // 椭圆眼 + 瞳
+      const e = (cx / 18) ** 2 + (cy / 10) ** 2;
+      on = Math.abs(e - 1) < 0.28 || Math.hypot(cx, cy) < 4.5;
+      break; }
+    case 'boat':        // 船身 + 桅 + 波浪
+      on = (cy > 2 && cy < 11 && Math.abs(cx) < 18 - (cy - 2) * 0.9) ||
+           (Math.abs(cx) < 1.5 && cy > -18 && cy < 3) ||
+           (Math.abs(cy - 16) < 1.4 && Math.abs(Math.sin(cx / 4)) > 0.3);
+      break;
+    case 'snow':        // 六角雪花
+      for (let a = 0; a < 6; a++) {
+        const th = a * Math.PI / 3, dx = Math.cos(th), dy = Math.sin(th);
+        const t = cx * dx + cy * dy, s = Math.abs(-cx * dy + cy * dx);
+        if (t > 0 && t < 19 && s < 1.5) on = true;
+        if (t > 11 && t < 17 && Math.abs(s - (t - 11) * 0.8) < 1.5) on = true;
+      }
+      break;
+    case 'staff':       // 牧杖（竖线 + 顶部弯钩）
+      on = (Math.abs(cx + 3) < 1.8 && cy > -10 && cy < 18) ||
+           Math.abs(Math.hypot(cx + 3, cy + 10) - 7) < 1.8 && cx > -3;
+      break;
+    case 'apple':       // 苹果 + 叶
+      on = (Math.hypot(cx, cy - 3) < 14 && cy > -9) ||
+           (Math.abs(cx) < 1.6 && cy > -19 && cy < -9) ||
+           (Math.abs(cx - 6) < 6 && Math.abs(cy + 14) < 3 && Math.abs(cx - 6) + Math.abs(cy + 14) < 8);
+      break;
+    case 'allsee':      // 巨眼 + 放射
+      on = Math.abs((cx / 20) ** 2 + (cy / 12) ** 2 - 1) < 0.2 || Math.hypot(cx, cy) < 6;
+      for (let a = 0; a < 12; a++) {
+        const th = a * Math.PI / 6, t = cx * Math.cos(th) + cy * Math.sin(th);
+        if (t > 20 && t < 27 && Math.abs(-cx * Math.sin(th) + cy * Math.cos(th)) < 1.1) on = true;
+      }
+      break;
+    case 'crown':       // 王冠锯齿
+      on = (cy > 4 && cy < 12 && Math.abs(cx) < 20) ||
+           (cy > -10 && cy <= 4 && Math.abs((cx + 20) % 10 - 5) < (cy + 10) * 0.5);
+      break;
+    case 'sisters':     // 三圆 + 连线
+      for (const ox of [-13, 0, 13]) if (Math.hypot(cx - ox, cy + 3) < 5.2) on = true;
+      on = on || (Math.abs(cy - 12) < 1.4 && Math.abs(cx) < 18);
+      break;
+    case 'tentacle': {  // 螺旋触须
+      const a = Math.atan2(cy, cx), rr = Math.hypot(cx, cy);
+      on = Math.abs(rr - (3 + a * 3.4 + 10)) < 2.2 && a > -Math.PI;
+      break; }
+    case 'generic':
+      on = Math.abs(Math.abs(cx) - Math.abs(cy)) < 1.6 && Math.abs(cx) < 12;
+      break;
+  }
+  return on;
+}
+
+/** 区域分类：0 圆外 / 1 底色 / 2 刻纹 / 3 金环 / 4 图腾 */
+function sigilRegion(kind, x, y) {
+  const cx = x - 31.5, cy = y - 31.5, r = Math.hypot(cx, cy);
+  if (r > 31) return 0;
+  if (r > 28) return 3;
+  if (sigilMask(kind, cx, cy)) return 4;
+  if (r < 27 && (Math.abs(cx + cy) + Math.abs(cx - cy)) % 17 < 1) return 2;
+  return 1;
+}
+
+/**
+ * 一个棋子一整套 PBR 贴纸（4 张 64×64 PNG，全部内嵌进它的 GLB）：
+ *   base   基础颜色贴图  → baseColorTexture
+ *   normal 浮雕法线贴图  → normalTexture（由高度场中心差分求得）
+ *   orm    金属粗糙贴图  → metallicRoughnessTexture（G=roughness, B=metallic）
+ *   glow   符文辉光贴图  → emissiveTexture
+ */
+function sigilSuite(faction, kind) {
+  const S = SIGIL_SIZE, [fr, fg, fb] = COLORS[faction] || COLORS.aesir;
+  const region = new Uint8Array(S * S), height = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const q = sigilRegion(kind, x, y);
+    region[y * S + x] = q;
+    height[y * S + x] = [0, 0.30, 0.19, 0.64, 0.93][q];
+  }
+  // 高度场轻微平滑，让浮雕边缘不是硬台阶
+  const sm = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+      s += height[yy * S + xx]; n++;
     }
-    if (on) return [244, 226, 178, 255];
-    return [clamp(R, 0, 255), clamp(G, 0, 255), clamp(B, 0, 255), 255];
+    sm[y * S + x] = s / n;
+  }
+  const at = (arr, x, y) => arr[clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1)];
+  const base = makePNG(S, S, (x, y) => {
+    const q = region[y * S + x], k = clamp(1 - Math.hypot(x - 31.5, y - 31.5) / 30, 0, 1);
+    switch (q) {
+      case 0: return [18, 24, 44, 255];
+      case 3: return [224, 190, 112, 255];
+      case 4: return [244, 226, 178, 255];
+      case 2: return [clamp(40 + fr * 0.34 * k, 0, 255), clamp(46 + fg * 0.34 * k, 0, 255),
+                     clamp(66 + fb * 0.34 * k, 0, 255), 255];
+      default: return [clamp(22 + fr * 0.34 * k, 0, 255), clamp(28 + fg * 0.34 * k, 0, 255),
+                      clamp(48 + fb * 0.34 * k, 0, 255), 255];
+    }
+  });
+  const normal = makePNG(S, S, (x, y) => {
+    const strength = 3.4;
+    const dx = (at(sm, x + 1, y) - at(sm, x - 1, y)) * strength;
+    const dy = (at(sm, x, y + 1) - at(sm, x, y - 1)) * strength;
+    const len = Math.hypot(-dx, dy, 1);
+    return [Math.round(((-dx / len) * 0.5 + 0.5) * 255),
+            Math.round(((dy / len) * 0.5 + 0.5) * 255),
+            Math.round(((1 / len) * 0.5 + 0.5) * 255), 255];
+  });
+  // glTF metallicRoughnessTexture：G = roughness，B = metallic（线性，非 sRGB）
+  const orm = makePNG(S, S, (x, y) => {
+    const q = region[y * S + x];
+    const [rough, metal] = [[0.9, 0.05], [0.82, 0.12], [0.66, 0.30], [0.18, 0.95], [0.24, 0.86]][q];
+    return [0, Math.round(rough * 255), Math.round(metal * 255), 255];
+  });
+  const glow = makePNG(S, S, (x, y) => {
+    const q = region[y * S + x];
+    if (q === 4) return [255, 228, 166, 255];
+    if (q === 3) return [126, 96, 42, 255];
+    if (q === 2) return [26, 30, 44, 255];
+    return [0, 0, 0, 255];
+  });
+  return { base, normal, orm, glow };
+}
+
+/** 圆形徽章贴纸（带 alpha）：每枚棋子脚下一枚，随棋子移动，呼应参考图的圆形棋子 */
+function decalPNG() {
+  const S = 128;
+  return makePNG(S, S, (x, y) => {
+    const cx = x - 63.5, cy = y - 63.5, r = Math.hypot(cx, cy), a = Math.atan2(cy, cx);
+    if (r > 62) return [0, 0, 0, 0];
+    const fade = clamp((62 - r) / 6, 0, 1);
+    let R = 30, G = 38, B = 60, A = 0;
+    if (r > 56 && r < 60) { R = 224; G = 190; B = 112; A = 210; }         // 金环
+    else if (r > 50 && r < 55) { R = 120; G = 140; B = 190; A = 120; }     // 内环
+    else if (r > 44 && r < 48) { R = 90; G = 104; B = 140; A = 90; }       // 刻度环
+    else if (r > 46 && r < 56 && Math.abs(Math.sin(a * 12)) > 0.96) { R = 200; G = 172; B = 100; A = 150; }
+    else if (r > 26 && r < 44 && (Math.abs(cx + cy) + Math.abs(cx - cy)) % 19 < 1.3) {
+      R = 70; G = 84; B = 120; A = 70;                                      // 刻纹
+    } else if (r < 44) { R = 26; G = 32; B = 54; A = 54; }                  // 中心暗底
+    return [R, G, B, Math.round(A * fade)];
   });
 }
 
@@ -632,32 +723,46 @@ const boardPNG = makePNG(512, 256, (x, y) => {
 });
 fs.writeFileSync(path.join(TEXTURES, 'board.png'), boardPNG);
 
-// 通用回退棋子（与早期版本一致的旋转体 + 石面贴图）
+// 圆形徽章贴纸：每枚棋子脚下一枚，随棋子移动
+fs.writeFileSync(path.join(TEXTURES, 'decal.png'), decalPNG());
+console.log('  public/textures/decal.png          圆形徽章贴纸 (RGBA)');
+
+// 通用回退棋子（与早期版本一致的旋转体 + 通用符文贴纸组）
+const genericSuite = sigilSuite('olympus', 'generic');
 const fallback = buildGLB('PantheonPiece', [
   P('lathe', [[[0, 0], [0.42, 0], [0.42, 0.10], [0.34, 0.14], [0.28, 0.18],
                [0.24, 0.56], [0.30, 0.64], [0.22, 0.72], [0.14, 0.84], [0, 1.02]], 24],
     { color: '#ffffff', metal: 0.25, rough: 0.65, tex: true, tint: true })
-], piecePNG);
+], genericSuite);
 fs.writeFileSync(path.join(MODELS, 'piece.glb'), fallback.glb);
 console.log('  public/models/piece.glb            ' + fallback.glb.length + ' bytes (回退模板)');
 
-// 13 套专属建模
+// 13 套专属建模 + 每套 4 张 PBR 贴纸
 const manifest = {};
 for (const [key, def] of Object.entries(UNIT_MODELS)) {
-  const tex = sigilPNG(def.faction, def.sigil);
-  fs.writeFileSync(path.join(UNITTEX, key + '.png'), tex);
+  const suite = sigilSuite(def.faction, def.sigil);
+  fs.writeFileSync(path.join(UNITTEX, key + '.png'), suite.base);
+  fs.writeFileSync(path.join(UNITTEX, key + '_normal.png'), suite.normal);
+  fs.writeFileSync(path.join(UNITTEX, key + '_orm.png'), suite.orm);
+  fs.writeFileSync(path.join(UNITTEX, key + '_glow.png'), suite.glow);
   const parts = [...BASE, ...def.parts];
-  const r = buildGLB(key, parts, tex);
+  const r = buildGLB(key, parts, suite);
   fs.writeFileSync(path.join(MODELS, key + '.glb'), r.glb);
-  manifest[key] = { file: key + '.glb', sigil: 'textures/units/' + key + '.png', label: def.label,
-    faction: def.faction, parts: parts.length, ...r.stats, bytes: r.glb.length };
+  manifest[key] = {
+    file: key + '.glb', label: def.label, faction: def.faction,
+    sigil: 'textures/units/' + key + '.png',
+    normal: 'textures/units/' + key + '_normal.png',
+    orm: 'textures/units/' + key + '_orm.png',
+    glow: 'textures/units/' + key + '_glow.png',
+    parts: parts.length, ...r.stats, bytes: r.glb.length
+  };
   console.log('  public/models/' + (key + '.glb').padEnd(24) +
     String(r.glb.length).padStart(7) + ' bytes | ' +
     String(r.stats.parts).padStart(2) + ' parts | ' +
     String(r.stats.materials).padStart(2) + ' mats | ' +
-    String(r.stats.tris).padStart(4) + ' tris');
+    String(r.stats.tris).padStart(4) + ' tris | 4 贴纸');
 }
 fs.writeFileSync(path.join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('  public/models/manifest.json        ' + Object.keys(manifest).length + ' 套模型清单');
-console.log('  public/textures/units/*.png        ' + Object.keys(manifest).length + ' 张图腾贴图');
-console.log('  public/textures/board.png / piece.png  基础贴图');
+console.log('  public/textures/units/*.png        ' + Object.keys(manifest).length + ' × 4 张 PBR 贴纸');
+console.log('  public/textures/board.png / piece.png / decal.png  基础贴纸');

@@ -154,7 +154,7 @@ games2/
 |---|---|
 | GLB 模型 | **13 套「一棋子一建模」**：`public/models/<unitKey>.glb`，按角色设定各自造型（盾牌、火焰、纺锤、雷槌、单眼、渡船、冰晶、牧杖、金苹果、巨眼、王冠、三女神、触须）。每个 GLB 含 10–17 个 mesh / 8–12 种材质、法线、UV、PBR 参数与内嵌 PNG 贴图；由 `tools/make-assets.js` 纯 Node 手写 glTF 2.0 JSON + GLB 二进制生成，`GLTFLoader` 按 `unit.key` 加载。`piece.glb` 保留为加载失败时的回退模板 |
 | Three.js | `public/vendor/three.module.js`（0.160.0，本地化，无 CDN / 无 npm），配 `importmap` 解析 `three`；官方 `GLTFLoader.js`、`OrbitControls.js`、`BufferGeometryUtils.js` 一并本地化 |
-| 基础贴图 | `textures/board.png`（8×4 棋盘，上冷下暖区分敌我区）、`textures/units/*.png`（13 张专属图腾：阵营底色 + 金环 + 各自符号，同时内嵌进对应 GLB 的 `bufferView` 作为 `baseColorTexture`）、`textures/piece.png`（通用石面贴图）；均由生成脚本用 zlib 手写 PNG |
+| 基础贴图 | **每个棋子 4 张 PBR 贴纸**，全部内嵌进各自 GLB 的 `bufferView`：`baseColorTexture`（阵营底色 + 金环 + 专属符号）、`normalTexture`（由符号高度场中心差分求得的**浮雕法线**）、`metallicRoughnessTexture`（G=粗糙度 / B=金属度，让图腾与金环出现不同反光）、`emissiveTexture`（符文辉光）。另有 `textures/board.png`（8×4 棋盘）、`textures/decal.png`（带 alpha 的**圆形徽章贴纸**，每枚棋子脚下一枚并随其移动）、`textures/piece.png`（通用石面贴图）；均由生成脚本用 zlib 手写 PNG |
 | 简单动画 | 待机浮动、按规则层连续坐标平滑移动、攻击前冲回弹、权能金光脉冲、伤害/治疗/权能飘字、死亡缩小淡出；另有按材质名 `AnimSpin_` / `AnimFloat_` / `AnimPulse_` 驱动的**部件动画**（光环自转、火焰浮动、宝石脉动）；×1/×2/×4 只改 `step` 请求间隔，`tick(0.2)` 规则步长不变 |
 
 **架构一致性**：3D 表现层与 `public/main.js` 完全平级 —— 都只消费 `getView(state)` 的纯 JSON，不调用任何规则函数。战斗单位坐标 `x/y`、`fx` 事件、`hp/energy` 都来自服务端，画面不会与判定脱节。
@@ -178,4 +178,14 @@ games2/
 - **神祇图鉴 + 独立模型检视器**：右下角「神祇图鉴」展开 13 项（各带专属 PNG 图标与 `.glb` 文件名），点击任意一项用**第二个 WebGLRenderer** 在独立画布里旋转展示该棋子的 GLB 模型，并显示部件数、三角面与贴图说明 —— 可直接核对「不同棋子不同建模」。
 - **界面补全**：顶部方块式状态栏（波次 / 生命 / 金币 / 上阵 / 羁绊激活 / 权能释放 / 阶段 / 重新开始）、右侧「回合操作」动态指引、「单位详情」6 宫格数值 + 图腾图标 + 技能描述 + 模型文件名、羁绊激活进度条、「结算明细」（基础收入 / 利息 / 奖励 / 神性损失 / 合计）、「规则速查」8 条；商店与备战席也加上贴图图标。
 
-**验证**：6 个 JS 语法通过；**52 个 DOM id 无缺失**、2D 原有 32 个 DOM id 回归无缺失；importmap 与 3 个模块引用齐全；**14 个 GLB 二进制结构全 PASS**，且用官方 `GLTFLoader` **全部实际解析成功**（每个 1 张内嵌贴图、多 mesh / 多材质、`Tint_` 与 `Anim` 标记齐全）；真实 HTTP **48 项断言全 PASS**（13 个 `.glb` 正确返回 `model/gltf-binary`、13 张 PNG、manifest、config，以及购买 / 摆位 / 锁定 / 解锁 / 刷新 / 开战 / step 至结束 / `RESULT` / 结算明细 / 羁绊 / 下一关 / 重开闭环）；规则层 vm 12 项回归全 PASS。资产可随时用 `node tools/make-assets.js` 重新生成。
+### 立体贴纸与三套材质风格（v1.3）
+
+参考样板里「圆形徽章 + 浮雕剪影 + 金属反光」的观感，把「一张平贴的颜色图」升级为真正吃光照的 PBR 贴纸体系：
+
+- **4 张 PBR 贴纸 / 棋子**：`sigilPNG` 重构为共用的 `sigilMask` 符号蒙版 + `sigilSuite`，同一形状同时驱动颜色、高度场法线、金属粗糙度与辉光四张 64×64 PNG；`buildGLB` 支持多 `textures` / `images`，把 `normalTexture`（scale 1.4）、`metallicRoughnessTexture`、`emissiveTexture` 一并写进 GLB。图腾因此像从徽章里雕出来，而不是印上去的。
+- **圆形徽章贴纸**：`textures/decal.png` 是带 alpha 的金环 / 刻度 / 刻纹圆盘，作为 `PlaneGeometry` 贴片挂在每个棋子 `outer` 组里，随棋子连续坐标移动、死亡时一起淡出 —— 对应参考图中每枚棋子坐在圆形徽章上的样子。
+- **环境反射 + 色调映射**：用 `DataTexture` 程序化生成 equirect 环境光（含两处暖色亮窗），经 `PMREMGenerator` 转 `scene.environment`；渲染器改 `ACESFilmicToneMapping`。金属构件与浮雕边缘出现真实高光，无需外部 HDR 资源。
+- **三套可切换贴纸风格**：控制台「3D 贴纸」卡片提供 **浮雕石徽**（强法线 / 哑光）、**鎏金神像**（低粗糙 / 强环境反射）、**符文辉光**（辉光贴图拉满 / 发光徽章）；切换只调材质参数（`normalScale`、`roughness`、`emissiveIntensity`、`envMapIntensity`、`exposure`）与贴纸颜色，不换模型、不碰规则层。下方 4 格缩略图实时展示当前选中神祇的颜色 / 法线 / 金属粗糙 / 辉光贴图。
+- 顺带修掉一个隐患：权能金光脉冲原先会永久覆盖 `emissive`，现在脉冲结束后恢复各材质的静态发光基准，符文辉光贴图不会被刷成金色后熄灭。
+
+**验证**：6 个 JS 语法通过；**55 个 3D DOM id 无缺失**、2D 原有 32 个 DOM id 回归无缺失；importmap 与 3 个模块引用齐全；**14 个 GLB 二进制结构全 PASS**（每个 4 textures / 4 images，base / normal / ORM / emissive 索引齐全），且用官方 `GLTFLoader` **全部实际解析成功**（徽章材质同时具备 `map / normalMap / metalnessMap / roughnessMap / emissiveMap`）；真实 HTTP **102 项断言全 PASS**（14 个 `.glb` 返回 `model/gltf-binary`、13×4 张专属 PNG、`decal.png`、manifest、config，以及完整动作闭环）；规则层 vm 12 项回归全 PASS。资产可随时用 `node tools/make-assets.js` 重新生成。

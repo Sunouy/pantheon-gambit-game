@@ -96,6 +96,20 @@
   .syn-bar { height: 3px; margin: 3px 0 5px; border-radius: 2px; background: rgba(0,0,0,.4); overflow: hidden; }
   .syn-bar i { display: block; height: 100%; background: linear-gradient(90deg,#e5c87a,#fff0c0); }
 
+  /* 3D 贴纸：三套材质风格 + 四张 PBR 贴图预览 */
+  .skin-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 8px 0 6px; }
+  .skin-tab { padding: 6px 2px; border-radius: 8px; border: 1px solid rgba(140,165,220,.28);
+    background: rgba(111,156,240,.10); color: #9fb0d0; font-size: 11px; cursor: pointer; text-align: center; }
+  .skin-tab:hover { background: rgba(111,156,240,.28); }
+  .skin-tab.active { background: linear-gradient(135deg,#b8934a,#e5c87a); color: #201a0c;
+    font-weight: 700; border-color: transparent; }
+  #skinDesc { font-size: 10px; line-height: 1.7; color: #8b97b5; margin: 4px 0 8px; }
+  #skinPreview { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #skinPreview .sp { text-align: center; min-width: 0; }
+  #skinPreview img { width: 100%; aspect-ratio: 1; border-radius: 6px;
+    border: 1px solid rgba(140,165,220,.24); background: #141b31; }
+  #skinPreview span { display: block; font-size: 9px; color: #8b97b5; margin-top: 2px; }
+
   /* 右侧信息栏：回合操作 / 单位详情 / 羁绊 / 规则速查 / 结算明细 */
   #legend { right: 14px; top: 84px; width: 246px; padding: 12px 14px; font-size: 12px;
     line-height: 1.75; color: #9fb0d0; max-height: calc(100vh - 196px); overflow-y: auto; }
@@ -218,7 +232,8 @@
   @media (max-width: 1250px) { #dock { width: calc(100vw - 520px); } }
   @media (max-width: 1000px) { #legend { display: none; } #btnCodex { width: 200px; }
     #panel { width: 180px; } #dock { width: calc(100vw - 220px); } #codex { width: calc(100vw - 220px); }
-    #codexWrap { grid-template-columns: 1fr; } #inspectCanvas { width: 160px; height: 160px; } }
+    #codexWrap { grid-template-columns: 1fr; } #inspectCanvas { width: 160px; height: 160px; }
+    #skinPreview { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
@@ -259,6 +274,17 @@
   </div>
   <div class="card-title" style="margin-top:10px">谱系羁绊 <small id="synActive">已激活 0 件</small></div>
   <div id="synList"></div>
+  <div class="card-title" style="margin-top:12px">3D 贴纸 <small id="skinName">浮雕石徽</small></div>
+  <div class="skin-tabs">
+    <button class="skin-tab active" id="skin_relief">浮雕石徽</button>
+    <button class="skin-tab" id="skin_gilded">鎏金神像</button>
+    <button class="skin-tab" id="skin_runic">符文辉光</button>
+  </div>
+  <div id="skinDesc">—</div>
+  <div id="skinPreview"></div>
+  <div style="font-size:10px;color:#7f8bab;line-height:1.6;margin-top:6px">
+    每枚棋子 GLB 内嵌颜色 / 浮雕法线 / 金属粗糙 / 符文辉光四张贴纸，脚下另有圆形徽章贴纸随棋子移动。
+  </div>
 </div>
 
 <div id="legend" class="hud">

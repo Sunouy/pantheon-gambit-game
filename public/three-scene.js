@@ -38,7 +38,37 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 sceneHost.appendChild(renderer.domElement);
+
+/* 程序化环境贴图（equirect → PMREM）：让金属构件与浮雕产生真实反射高光，
+ * 这是「贴纸看起来是 3D 的」而非一张平面图片的关键。零外部 HDR 资源。 */
+function makeEnvTexture() {
+  const w = 64, h = 32, d = new Uint8Array(w * h * 4);
+  const spot = (u, v, cx, cy, s) =>
+    Math.exp(-(((u - cx) ** 2) / (s * s) + ((v - cy) ** 2) / (s * s * 0.4)));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w, v = y / h, sky = 1 - v;
+    let r = 24 + sky * 44, g = 30 + sky * 52, b = 52 + sky * 76;
+    const k = spot(u, v, 0.28, 0.22, 0.10) * 215 + spot(u, v, 0.72, 0.32, 0.07) * 125
+            + spot(u, v, 0.50, 0.08, 0.16) * 70;
+    r += k; g += k * 0.86; b += k * 0.56;
+    const i = (y * w + x) * 4;
+    d[i] = Math.min(255, r); d[i + 1] = Math.min(255, g);
+    d[i + 2] = Math.min(255, b); d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envEquirect = makeEnvTexture();
+const envMap = pmrem.fromEquirectangular(envEquirect).texture;
+scene.environment = envMap;
+envEquirect.dispose(); pmrem.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -136,6 +166,69 @@ function colorFor(unit, side) {
 }
 function sigilUrl(key) { return './textures/units/' + key + '.png'; }
 
+/* ---------------- 贴纸 / 材质风格 ----------------
+ * 每个棋子的 GLB 内嵌 4 张 PBR 贴纸：颜色 / 浮雕法线 / 金属粗糙 / 符文辉光。
+ * 三套风格只是调材质参数与徽章贴纸，不换模型、不碰规则层。 */
+const decalTex = new THREE.TextureLoader().load('./textures/decal.png');
+decalTex.colorSpace = THREE.SRGBColorSpace;
+const SKINS = {
+  relief: {
+    name: '浮雕石徽', normal: 1.9, rough: 1.0, metal: 1.0, glow: 0.30,
+    env: 1.0, exposure: 1.05, decal: 0.58, decalColor: 0x9fb6ff,
+    desc: '强法线 + 哑光石面：图腾像从徽章里雕出来，靠侧光显出凹凸。'
+  },
+  gilded: {
+    name: '鎏金神像', normal: 1.0, rough: 0.55, metal: 1.0, glow: 0.14,
+    env: 2.1, exposure: 1.18, decal: 0.78, decalColor: 0xe5c87a,
+    desc: '低粗糙 + 强环境反射：金环与浮雕边缘出现镜面高光，最像金属铸像。'
+  },
+  runic: {
+    name: '符文辉光', normal: 0.85, rough: 0.9, metal: 0.9, glow: 1.75,
+    env: 1.25, exposure: 0.98, decal: 0.92, decalColor: 0xffd88a,
+    desc: '辉光贴图拉满：图腾在暗场里自发光，配合发光徽章贴纸最抓眼。'
+  }
+};
+let currentSkin = 'relief';
+
+/** 把当前风格落到单个材质上，并记录静态发光基准（供权能脉冲结束后恢复） */
+function styleMat(m) {
+  const s = SKINS[currentSkin];
+  if (m.normalMap && m.normalScale) m.normalScale.set(s.normal, s.normal);
+  if (m.metalnessMap) m.metalness = s.metal;
+  if (m.roughnessMap) m.roughness = s.rough;
+  if (m.emissiveMap) m.emissiveIntensity = s.glow;
+  m.envMapIntensity = s.env;
+  m.userData.pgEmissive = m.emissive.clone();
+  m.userData.pgEmissiveIntensity = m.emissiveIntensity;
+}
+function setSkin(key, silent) {
+  if (!SKINS[key]) return;
+  currentSkin = key;
+  const s = SKINS[key];
+  renderer.toneMappingExposure = s.exposure;
+  pieces.forEach(p => {
+    p.mats.forEach(styleMat);
+    p.decal.material.opacity = s.decal;
+    p.decal.material.color.setHex(s.decalColor);
+  });
+  if (inspModel) inspModel.traverse(o => { if (o.isMesh) styleMat(o.material); });
+  Object.keys(SKINS).forEach(k => $('skin_' + k).classList.toggle('active', k === key));
+  $('skinDesc').textContent = s.desc;
+  $('skinName').textContent = s.name;
+  refreshSkinPreview();
+  if (!silent) toast('贴纸风格：' + s.name);
+}
+/** 四张贴纸缩略预览：颜色 / 法线 / 金属粗糙 / 辉光 */
+function refreshSkinPreview(key) {
+  const k = key || inspKey || Object.keys(manifest || {})[0];
+  if (!k || !$('skinPreview')) return;
+  const mf = manifest?.[k] || {};
+  const tags = [['sigil', '颜色'], ['normal', '浮雕法线'], ['orm', '金属粗糙'], ['glow', '符文辉光']];
+  $('skinPreview').innerHTML = tags.map(([f, label]) =>
+    '<div class="sp"><img src="./' + (mf[f] || ('textures/units/' + k + '_' + f + '.png')) +
+    '" alt="' + label + '"><span>' + label + '</span></div>').join('');
+}
+
 function makePiece(unit, col, row, side, star, uid) {
   const outer = new THREE.Group();
   outer.userData.uid = uid;
@@ -154,6 +247,7 @@ function makePiece(unit, col, row, side, star, uid) {
     mats.push(m);
     if (m.name.startsWith('Tint_')) m.color.copy(c);
     else if (side === 'enemy') m.color.lerp(new THREE.Color(0xc05a5a), 0.28);
+    styleMat(m);
     const am = /^Anim(Spin|Float|Pulse)_/.exec(m.name);
     if (am) animParts.push({ mesh: o, kind: am[1], y0: o.position.y, phase: Math.random() * 6.28 });
   });
@@ -170,6 +264,16 @@ function makePiece(unit, col, row, side, star, uid) {
   sel.rotation.x = -Math.PI / 2; sel.position.y = 0.014;
   outer.add(sel);
 
+  // 圆形徽章贴纸：贴在地面、随棋子移动，呼应参考图里「每枚棋子是一枚圆形徽章」
+  const s = SKINS[currentSkin];
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 1.12),
+    new THREE.MeshBasicMaterial({
+      map: decalTex, transparent: true, opacity: s.decal, color: s.decalColor,
+      depthWrite: false, side: THREE.DoubleSide
+    }));
+  decal.rotation.x = -Math.PI / 2; decal.position.y = 0.006;
+  outer.add(decal);
+
   const p = worldOf(col, row);
   outer.position.set(p.x, 0, p.z);
   model.rotation.y = (side === 'enemy' ? Math.PI : 0) + Math.random() * 0.3;
@@ -185,7 +289,7 @@ function makePiece(unit, col, row, side, star, uid) {
   labelLayer.appendChild(label);
 
   return {
-    group: outer, model, mats, animParts, ring, sel, label,
+    group: outer, model, mats, animParts, ring, sel, decal, label,
     hpEl: label.querySelector('.ul-bar.hp i'), enEl: label.querySelector('.ul-bar.en i'),
     target: new THREE.Vector3(p.x, 0, p.z), dead: false, pulse: 0, lunge: 0, bump: 0,
     phase: Math.random() * Math.PI * 2, star: star || 1, side, baseScale
@@ -377,7 +481,10 @@ function initInspector() {
   inspRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   inspRenderer.setSize(220, 220, false);
   inspRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  inspRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  inspRenderer.toneMappingExposure = 1.05;
   inspScene = new THREE.Scene();
+  inspScene.environment = envMap;
   inspCam = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
   inspCam.position.set(2.4, 2.1, 3.2);
   inspCam.lookAt(0, 0.55, 0);
@@ -390,14 +497,15 @@ function inspectModel(key) {
   if (!tpl || !inspScene) return;
   if (inspModel) inspScene.remove(inspModel);
   inspModel = tpl.clone(true);
-  inspModel.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  inspModel.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); styleMat(o.material); } });
   inspScene.add(inspModel);
   inspKey = key;
+  refreshSkinPreview(key);
   const u = unitInfo(key), mf = manifest?.[key] || {};
   $('inspectName').textContent = u.name + (u.cost ? ' · ' + u.cost + ' 金' : ' · 召唤物');
   $('inspectMeta').innerHTML = (content?.factions?.[u.faction]?.name || '—') + ' · ' + (u.role || '—') + '<br>' +
     (mf.file || key + '.glb') + '<br>' + (mf.parts || '—') + ' 部件 / ' + (mf.tris || '—') + ' 三角面<br>' +
-    '内含专属 PNG 图腾贴图';
+    '内嵌 4 张 PBR 贴纸：颜色 / 法线 / 金属粗糙 / 辉光';
   $('codexGrid').querySelectorAll('.cx-item').forEach(el => el.classList.toggle('active', el.dataset.key === key));
 }
 function initCodex() {
@@ -453,6 +561,7 @@ function animate() {
         m.transparent = true;
         m.opacity = Math.max(0, (m.opacity ?? 1) - dt * 1.6);
       });
+      p.decal.material.opacity = Math.max(0, p.decal.material.opacity - dt * 1.5);
       p.label.style.display = 'none';
       const gone = p.mats.length ? p.mats.every(m => m.opacity <= 0) : g.scale.x < 0.03;
       if (gone || g.scale.x < 0.03) { removePiece(p); pieces.delete(uid); }
@@ -475,6 +584,14 @@ function animate() {
     if (p.pulse > 0) {
       p.pulse = Math.max(0, p.pulse - dt * 1.8);
       p.mats.forEach(m => { m.emissive.setHex(0xffcc66); m.emissiveIntensity = p.pulse * 0.85; });
+      p.pulsing = true;
+    } else if (p.pulsing) {
+      // 恢复静态辉光贴图基准，避免权能脉冲把符文发光永久刷成金色
+      p.mats.forEach(m => {
+        if (m.userData.pgEmissive) m.emissive.copy(m.userData.pgEmissive);
+        m.emissiveIntensity = m.userData.pgEmissiveIntensity ?? 0;
+      });
+      p.pulsing = false;
     }
     animateParts(p, dt, t);
     p.model.rotation.y += dt * 0.12 * (p.side === 'player' ? 1 : -1);
@@ -729,6 +846,10 @@ $('btnNew').onclick = async () => {
   applyView(r.view);
 };
 $('btnCam').onclick = () => { introT = 1; camera.position.copy(CAM_HOME); controls.target.set(0, 0, 0); controls.update(); };
+/* 三套贴纸风格切换（只改材质参数与徽章贴纸，不换 GLB、不碰规则层） */
+['relief', 'gilded', 'runic'].forEach(k => {
+  $('skin_' + k).onclick = () => setSkin(k);
+});
 
 async function init() {
   const [cfg, mf] = await Promise.all([
@@ -743,6 +864,7 @@ async function init() {
   await loadAllModels(mf);
   initInspector();
   initCodex();
+  setSkin('relief', true);
 
   gameId = localStorage.getItem('pg_gameId');
   let r = gameId ? await api('/api/game/' + gameId).catch(() => null) : null;

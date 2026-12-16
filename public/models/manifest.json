@@ -1,145 +1,184 @@
 {
   "shield_bearer": {
     "file": "shield_bearer.glb",
-    "sigil": "textures/units/shield_bearer.png",
     "label": "持盾英灵",
     "faction": "aesir",
+    "sigil": "textures/units/shield_bearer.png",
+    "normal": "textures/units/shield_bearer_normal.png",
+    "orm": "textures/units/shield_bearer_orm.png",
+    "glow": "textures/units/shield_bearer_glow.png",
     "parts": 10,
     "verts": 1542,
     "tris": 2536,
     "materials": 10,
-    "bytes": 73780
+    "bytes": 78872
   },
   "flame_servant": {
     "file": "flame_servant.glb",
-    "sigil": "textures/units/flame_servant.png",
     "label": "谎焰侍者",
     "faction": "jotunn",
+    "sigil": "textures/units/flame_servant.png",
+    "normal": "textures/units/flame_servant_normal.png",
+    "orm": "textures/units/flame_servant_orm.png",
+    "glow": "textures/units/flame_servant_glow.png",
     "parts": 10,
     "verts": 1309,
     "tris": 2096,
     "materials": 10,
-    "bytes": 63516
+    "bytes": 68492
   },
   "thread_maiden": {
     "file": "thread_maiden.glb",
-    "sigil": "textures/units/thread_maiden.png",
     "label": "纺命侍女",
     "faction": "fate",
+    "sigil": "textures/units/thread_maiden.png",
+    "normal": "textures/units/thread_maiden_normal.png",
+    "orm": "textures/units/thread_maiden_orm.png",
+    "glow": "textures/units/thread_maiden_glow.png",
     "parts": 10,
     "verts": 1754,
     "tris": 2936,
     "materials": 10,
-    "bytes": 83316
+    "bytes": 88912
   },
   "thunder_lord": {
     "file": "thunder_lord.glb",
-    "sigil": "textures/units/thunder_lord.png",
     "label": "雷槌之主",
     "faction": "aesir",
+    "sigil": "textures/units/thunder_lord.png",
+    "normal": "textures/units/thunder_lord_normal.png",
+    "orm": "textures/units/thunder_lord_orm.png",
+    "glow": "textures/units/thunder_lord_glow.png",
     "parts": 10,
     "verts": 953,
     "tris": 1440,
     "materials": 9,
-    "bytes": 48372
+    "bytes": 53740
   },
   "grey_eye": {
     "file": "grey_eye.glb",
-    "sigil": "textures/units/grey_eye.png",
     "label": "灰眼执政官",
     "faction": "olympus",
+    "sigil": "textures/units/grey_eye.png",
+    "normal": "textures/units/grey_eye_normal.png",
+    "orm": "textures/units/grey_eye_orm.png",
+    "glow": "textures/units/grey_eye_glow.png",
     "parts": 10,
     "verts": 1608,
     "tris": 2672,
     "materials": 10,
-    "bytes": 76448
+    "bytes": 81896
   },
   "ferry_queen": {
     "file": "ferry_queen.glb",
-    "sigil": "textures/units/ferry_queen.png",
     "label": "渡魂女王",
     "faction": "fate",
+    "sigil": "textures/units/ferry_queen.png",
+    "normal": "textures/units/ferry_queen_normal.png",
+    "orm": "textures/units/ferry_queen_orm.png",
+    "glow": "textures/units/ferry_queen_glow.png",
     "parts": 11,
     "verts": 1231,
     "tris": 1920,
     "materials": 10,
-    "bytes": 60748
+    "bytes": 65884
   },
   "frost_heir": {
     "file": "frost_heir.glb",
-    "sigil": "textures/units/frost_heir.png",
     "label": "霜巨人之嗣",
     "faction": "jotunn",
+    "sigil": "textures/units/frost_heir.png",
+    "normal": "textures/units/frost_heir_normal.png",
+    "orm": "textures/units/frost_heir_orm.png",
+    "glow": "textures/units/frost_heir_glow.png",
     "parts": 12,
     "verts": 1459,
     "tris": 2308,
     "materials": 12,
-    "bytes": 70760
+    "bytes": 77488
   },
   "deep_shepherd": {
     "file": "deep_shepherd.glb",
-    "sigil": "textures/units/deep_shepherd.png",
     "label": "深渊牧者",
     "faction": "olympus",
+    "sigil": "textures/units/deep_shepherd.png",
+    "normal": "textures/units/deep_shepherd_normal.png",
+    "orm": "textures/units/deep_shepherd_orm.png",
+    "glow": "textures/units/deep_shepherd_glow.png",
     "parts": 10,
     "verts": 1542,
     "tris": 2536,
     "materials": 10,
-    "bytes": 73940
+    "bytes": 79168
   },
   "apple_priest": {
     "file": "apple_priest.glb",
-    "sigil": "textures/units/apple_priest.png",
     "label": "金苹果祭司",
     "faction": "olympus",
+    "sigil": "textures/units/apple_priest.png",
+    "normal": "textures/units/apple_priest_normal.png",
+    "orm": "textures/units/apple_priest_orm.png",
+    "glow": "textures/units/apple_priest_glow.png",
     "parts": 10,
     "verts": 1461,
     "tris": 2388,
     "materials": 10,
-    "bytes": 70068
+    "bytes": 75248
   },
   "all_seeing": {
     "file": "all_seeing.glb",
-    "sigil": "textures/units/all_seeing.png",
     "label": "独眼之誓",
     "faction": "aesir",
+    "sigil": "textures/units/all_seeing.png",
+    "normal": "textures/units/all_seeing_normal.png",
+    "orm": "textures/units/all_seeing_orm.png",
+    "glow": "textures/units/all_seeing_glow.png",
     "parts": 17,
     "verts": 1766,
     "tris": 2736,
     "materials": 10,
-    "bytes": 85560
+    "bytes": 92988
   },
   "world_liar": {
     "file": "world_liar.glb",
-    "sigil": "textures/units/world_liar.png",
     "label": "焚世谎者",
     "faction": "jotunn",
+    "sigil": "textures/units/world_liar.png",
+    "normal": "textures/units/world_liar_normal.png",
+    "orm": "textures/units/world_liar_orm.png",
+    "glow": "textures/units/world_liar_glow.png",
     "parts": 14,
     "verts": 1456,
     "tris": 2228,
     "materials": 10,
-    "bytes": 70820
+    "bytes": 75980
   },
   "three_sisters": {
     "file": "three_sisters.glb",
-    "sigil": "textures/units/three_sisters.png",
     "label": "纺命三姐妹",
     "faction": "fate",
+    "sigil": "textures/units/three_sisters.png",
+    "normal": "textures/units/three_sisters_normal.png",
+    "orm": "textures/units/three_sisters_orm.png",
+    "glow": "textures/units/three_sisters_glow.png",
     "parts": 12,
     "verts": 2121,
     "tris": 3568,
     "materials": 12,
-    "bytes": 100116
+    "bytes": 105352
   },
   "summon_tentacle": {
     "file": "summon_tentacle.glb",
-    "sigil": "textures/units/summon_tentacle.png",
     "label": "深渊触须",
     "faction": "olympus",
+    "sigil": "textures/units/summon_tentacle.png",
+    "normal": "textures/units/summon_tentacle_normal.png",
+    "orm": "textures/units/summon_tentacle_orm.png",
+    "glow": "textures/units/summon_tentacle_glow.png",
     "parts": 12,
     "verts": 1372,
     "tris": 2136,
     "materials": 8,
-    "bytes": 66868
+    "bytes": 72732
   }
 }
