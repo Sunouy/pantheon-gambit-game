@@ -25,11 +25,22 @@ const sceneHost = $('scene'), fxLayer = $('fx-layer'), labelLayer = $('label-lay
 /* ---------------- 场景骨架 ---------------- */
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
-scene.fog = new THREE.Fog(0x0b1020, 16, 34);
+scene.fog = new THREE.Fog(0x0b1020, 13, 30);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-const CAM_HOME = new THREE.Vector3(0, 8.6, 10.4);
-const CAM_START = new THREE.Vector3(0, 15.5, 19);
+/* 镜头预设：立体斜视为默认机位 —— 压低高度、拉近纵深，
+ * 让棋子的侧面、格子厚度与拉长的投影都能看见，而非俯视一张平面图。 */
+const CAMS = {
+  depth:  { pos: [0, 5.4, 9.2],    target: [0, 0.30, 0], fov: 46,
+            name: '立体斜视', desc: '低机位斜视：可见棋子侧面、立体格子厚度与拉长投影，立体感最强。' },
+  tactic: { pos: [0, 12.6, 4.6],   target: [0, 0, 0],    fov: 45,
+            name: '俯视战术', desc: '高机位俯视：整盘 8×4 一览无余，方便摆位与观察战场全貌。' },
+  close:  { pos: [2.8, 2.9, 5.0],  target: [0, 0.45, 0], fov: 48,
+            name: '近景特写', desc: '贴近前排：透视最强，可细看法线浮雕、金属高光与部件动画。' }
+};
+let currentCam = 'depth';
+const camera = new THREE.PerspectiveCamera(CAMS.depth.fov, window.innerWidth / window.innerHeight, 0.1, 100);
+const CAM_HOME = new THREE.Vector3(...CAMS.depth.pos);
+const CAM_START = new THREE.Vector3(0, 12.5, 17);
 camera.position.copy(CAM_START);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -78,20 +89,29 @@ controls.maxDistance = 24;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.target.set(0, 0, 0);
 
-scene.add(new THREE.HemisphereLight(0x9fb6ff, 0x1b2033, 1.35));
-const sun = new THREE.DirectionalLight(0xffe9c4, 1.6);
-sun.position.set(5, 11, 6);
+/* 强对比三点布光：弱环境光 + 斜向主光（长投影）+ 冷色轮廓光，
+ * 让立体格子与棋子构件出现明确的亮面 / 暗面 / 轮廓边。 */
+scene.add(new THREE.HemisphereLight(0x9fb6ff, 0x141a2c, 0.62));
+const sun = new THREE.DirectionalLight(0xffe6bc, 2.45);
+sun.position.set(6.5, 7.5, 4.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -8; sun.shadow.camera.right = 8;
 sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 26;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.018;
 scene.add(sun);
-const rim = new THREE.PointLight(0xe5c87a, 0.9, 30);
-rim.position.set(-4, 5, -4);
+const rimLight = new THREE.DirectionalLight(0x7fa4ff, 0.85);
+rimLight.position.set(-6, 4.5, -6);
+scene.add(rimLight);
+const rim = new THREE.PointLight(0xe5c87a, 0.7, 26);
+rim.position.set(-4, 4, -4);
 scene.add(rim);
 
-/* 棋盘：PlaneGeometry(8,4) 与 board.png 的 8x4 格一一对应；
- * 格子中心 x = col-3.5、z = row-1.5，row 0/1 敌方区（远），row 2/3 我方区（近）。 */
+/* 棋盘：底层 board.png 平面 + 32 个「有厚度」的立体格子平台。
+ * 格子中心 x = col-3.5、z = row-1.5，row 0/1 敌方区（远），row 2/3 我方区（近）。
+ * 格子顶面 y = TILE_TOP，棋子与所有贴地贴纸都落在顶面上；格子缝隙露出底层贴图形成暗缝，
+ * 斜视角下能看见格子侧壁与厚底座，这是「棋盘不再是一张平图」的关键。 */
 const boardMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 });
 new THREE.TextureLoader().load('./textures/board.png', t => {
   t.colorSpace = THREE.SRGBColorSpace;
@@ -103,13 +123,45 @@ board.rotation.x = -Math.PI / 2;
 board.position.y = 0.002;
 board.receiveShadow = true;
 scene.add(board);
+
+const TILE_TOP = 0.10, TILE_H = 0.10;
+const tileGeo = new THREE.BoxGeometry(0.93, TILE_H, 0.93);
+const tileEdgeGeo = new THREE.EdgesGeometry(tileGeo);
+const tileMeshes = [];
+const tileFar = new THREE.MeshStandardMaterial({ color: 0x27324f, roughness: 0.68, metalness: 0.28,
+  emissive: 0x0a1226, emissiveIntensity: 0.35 });
+const tileNear = new THREE.MeshStandardMaterial({ color: 0x3a3450, roughness: 0.62, metalness: 0.30,
+  emissive: 0x1a1220, emissiveIntensity: 0.40 });
+const edgeFar = new THREE.LineBasicMaterial({ color: 0x5d78b4, transparent: true, opacity: 0.45 });
+const edgeNear = new THREE.LineBasicMaterial({ color: 0xb99a62, transparent: true, opacity: 0.50 });
+for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+  const far = row < 2;
+  const t = new THREE.Mesh(tileGeo, far ? tileFar : tileNear);
+  t.position.set(col - 3.5, TILE_H / 2, row - 1.5);
+  t.castShadow = true; t.receiveShadow = true;
+  t.userData.tile = { col, row };
+  scene.add(t); tileMeshes.push(t);
+  const e = new THREE.LineSegments(tileEdgeGeo, far ? edgeFar : edgeNear);
+  e.position.copy(t.position);
+  scene.add(e);
+}
+/* 加厚底座 + 金色外框：整块棋盘成为一件有体积的实体 */
 const base = new THREE.Mesh(
-  new THREE.BoxGeometry(COLS + 0.6, 0.3, ROWS + 0.6),
-  new THREE.MeshStandardMaterial({ color: 0x1a2238, roughness: 0.7, metalness: 0.25 })
+  new THREE.BoxGeometry(COLS + 0.8, 0.44, ROWS + 0.8),
+  new THREE.MeshStandardMaterial({ color: 0x1a2238, roughness: 0.62, metalness: 0.35 })
 );
-base.position.y = -0.16;
-base.receiveShadow = true;
+base.position.y = -0.23;
+base.castShadow = true; base.receiveShadow = true;
 scene.add(base);
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x8e7340, roughness: 0.35, metalness: 0.85 });
+const frameGeoH = new THREE.BoxGeometry(COLS + 0.94, 0.07, 0.10);
+const frameGeoV = new THREE.BoxGeometry(0.10, 0.07, ROWS + 0.94);
+for (const z of [-(ROWS + 0.94) / 2 + 0.05, (ROWS + 0.94) / 2 - 0.05]) {
+  const m = new THREE.Mesh(frameGeoH, frameMat); m.position.set(0, 0.005, z); m.castShadow = true; scene.add(m);
+}
+for (const x of [-(COLS + 0.94) / 2 + 0.05, (COLS + 0.94) / 2 - 0.05]) {
+  const m = new THREE.Mesh(frameGeoV, frameMat); m.position.set(x, 0.005, 0); m.castShadow = true; scene.add(m);
+}
 const glow = new THREE.Mesh(
   new THREE.RingGeometry(6.6, 7.0, 64),
   new THREE.MeshBasicMaterial({ color: 0xe5c87a, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
@@ -171,6 +223,7 @@ function sigilUrl(key) { return './textures/units/' + key + '.png'; }
  * 三套风格只是调材质参数与徽章贴纸，不换模型、不碰规则层。 */
 const decalTex = new THREE.TextureLoader().load('./textures/decal.png');
 decalTex.colorSpace = THREE.SRGBColorSpace;
+const shadowTex = new THREE.TextureLoader().load('./textures/shadow.png');
 const SKINS = {
   relief: {
     name: '浮雕石徽', normal: 1.9, rough: 1.0, metal: 1.0, glow: 0.30,
@@ -251,7 +304,7 @@ function makePiece(unit, col, row, side, star, uid) {
     const am = /^Anim(Spin|Float|Pulse)_/.exec(m.name);
     if (am) animParts.push({ mesh: o, kind: am[1], y0: o.position.y, phase: Math.random() * 6.28 });
   });
-  const baseScale = 0.80 * (1 + 0.13 * ((star || 1) - 1));
+  const baseScale = 1.00 * (1 + 0.13 * ((star || 1) - 1));
   model.scale.setScalar(baseScale);
   outer.add(model);
 
@@ -274,8 +327,18 @@ function makePiece(unit, col, row, side, star, uid) {
   decal.rotation.x = -Math.PI / 2; decal.position.y = 0.006;
   outer.add(decal);
 
+  /* 接地软阴影：径向渐变黑贴片，垫在棋子与立体格子之间，
+     斜视角下补足 shadowMap 的接触感，棋子像「坐」在台面上 */
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex, transparent: true, opacity: 0.72, color: 0x000000,
+      depthWrite: false, side: THREE.DoubleSide
+    }));
+  contact.rotation.x = -Math.PI / 2; contact.position.y = 0.004;
+  outer.add(contact);
+
   const p = worldOf(col, row);
-  outer.position.set(p.x, 0, p.z);
+  outer.position.set(p.x, TILE_TOP, p.z);
   model.rotation.y = (side === 'enemy' ? Math.PI : 0) + Math.random() * 0.3;
   scene.add(outer);
 
@@ -289,7 +352,7 @@ function makePiece(unit, col, row, side, star, uid) {
   labelLayer.appendChild(label);
 
   return {
-    group: outer, model, mats, animParts, ring, sel, decal, label,
+    group: outer, model, mats, animParts, ring, sel, decal, contact, label,
     hpEl: label.querySelector('.ul-bar.hp i'), enEl: label.querySelector('.ul-bar.en i'),
     target: new THREE.Vector3(p.x, 0, p.z), dead: false, pulse: 0, lunge: 0, bump: 0,
     phase: Math.random() * Math.PI * 2, star: star || 1, side, baseScale
@@ -427,7 +490,9 @@ renderer.domElement.addEventListener('pointerup', e => {
   const uid = pickUid();
   if (uid != null) { selectedUid = uid; showUnitCard(uid); return; }
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObject(board, false)[0];
+  // 优先命中立体格子的顶面（斜视角下比底层平面图更符合所见即所得），缝隙处回退到 board
+  const hit = raycaster.intersectObjects(tileMeshes, false)[0] ||
+              raycaster.intersectObject(board, false)[0];
   if (hit) handleBoardClick(hit.point);
 });
 function handleBoardClick(point) {
@@ -548,6 +613,7 @@ function animate() {
     introT = Math.min(1, introT + dt / 1.6);
     const e = 1 - Math.pow(1 - introT, 3);
     camera.position.lerpVectors(CAM_START, CAM_HOME, e);
+    controls.target.set(0, CAMS.depth.target[1] * e, 0);
   }
   dust.rotation.y += dt * 0.012;
   glow.material.opacity = 0.10 + Math.sin(t * 0.8) * 0.03;
@@ -562,6 +628,7 @@ function animate() {
         m.opacity = Math.max(0, (m.opacity ?? 1) - dt * 1.6);
       });
       p.decal.material.opacity = Math.max(0, p.decal.material.opacity - dt * 1.5);
+      p.contact.material.opacity = Math.max(0, p.contact.material.opacity - dt * 1.5);
       p.label.style.display = 'none';
       const gone = p.mats.length ? p.mats.every(m => m.opacity <= 0) : g.scale.x < 0.03;
       if (gone || g.scale.x < 0.03) { removePiece(p); pieces.delete(uid); }
@@ -569,7 +636,7 @@ function animate() {
     }
     g.position.x += (p.target.x - g.position.x) * Math.min(1, dt * 7);
     g.position.z += (p.target.z - g.position.z) * Math.min(1, dt * 7);
-    g.position.y = Math.sin(t * 1.9 + p.phase) * 0.035;
+    g.position.y = TILE_TOP + Math.sin(t * 1.9 + p.phase) * 0.035;
     if (p.lunge > 0) {
       p.lunge = Math.max(0, p.lunge - dt * 4);
       const d = new THREE.Vector3().subVectors(p.target, g.position).setY(0);
@@ -594,8 +661,8 @@ function animate() {
       p.pulsing = false;
     }
     animateParts(p, dt, t);
-    p.model.rotation.y += dt * 0.12 * (p.side === 'player' ? 1 : -1);
-    const v3 = g.position.clone(); v3.y += 1.10; v3.project(camera);
+    p.model.rotation.y += dt * 0.20 * (p.side === 'player' ? 1 : -1);
+    const v3 = g.position.clone(); v3.y += 1.24; v3.project(camera);
     if (v3.z < -1 || v3.z > 1) { p.label.style.display = 'none'; }
     else {
       p.label.style.display = '';
@@ -845,11 +912,27 @@ $('btnNew').onclick = async () => {
   gameId = r.gameId; localStorage.setItem('pg_gameId', gameId);
   applyView(r.view);
 };
-$('btnCam').onclick = () => { introT = 1; camera.position.copy(CAM_HOME); controls.target.set(0, 0, 0); controls.update(); };
+$('btnCam').onclick = () => setCam(currentCam);
 /* 三套贴纸风格切换（只改材质参数与徽章贴纸，不换 GLB、不碰规则层） */
 ['relief', 'gilded', 'runic'].forEach(k => {
   $('skin_' + k).onclick = () => setSkin(k);
 });
+/* 立体镜头预设：只动相机与 fov，不改任何场景几何或规则数据 */
+function setCam(key, silent) {
+  const c = CAMS[key];
+  if (!c) return;
+  currentCam = key;
+  introT = 1;
+  camera.fov = c.fov; camera.updateProjectionMatrix();
+  camera.position.set(...c.pos);
+  controls.target.set(...c.target);
+  controls.update();
+  Object.keys(CAMS).forEach(k => $('cam_' + k).classList.toggle('active', k === key));
+  $('camDesc').textContent = c.desc;
+  $('camName').textContent = c.name;
+  if (!silent) toast('立体镜头：' + c.name);
+}
+Object.keys(CAMS).forEach(k => { $('cam_' + k).onclick = () => setCam(k); });
 
 async function init() {
   const [cfg, mf] = await Promise.all([

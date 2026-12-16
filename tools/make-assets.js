@@ -11,6 +11,7 @@
  *   public/textures/board.png     8x4 棋盘基础贴图
  *   public/textures/piece.png     通用棋子石面贴图
  *   public/textures/decal.png     圆形徽章贴纸（带 alpha，每枚棋子脚下一枚）
+ *   public/textures/shadow.png    接地软阴影贴片（带 alpha，棋子与立体格子的接触阴影）
  *
  * 技术栈对应（作业要求）：
  *   GLB 模型      → 纯 Node 手写 glTF 2.0 JSON + GLB 二进制容器
@@ -492,6 +493,18 @@ function decalPNG() {
   });
 }
 
+/** 接地软阴影贴片（带 alpha）：径向渐变黑，垫在每枚棋子与立体格子之间，
+ *  弥补 shadowMap 在斜视角下的接触感，让棋子「坐」在台面上而不是浮着。 */
+function shadowPNG() {
+  const S = 128;
+  return makePNG(S, S, (x, y) => {
+    const r = Math.hypot(x - 63.5, y - 63.5) / 62;
+    if (r >= 1) return [0, 0, 0, 0];
+    const a = Math.pow(1 - r, 2.1) * (r < 0.42 ? 1 : (1 - r) / 0.58);
+    return [4, 6, 14, Math.round(clamp(a, 0, 1) * 205)];
+  });
+}
+
 /* ============================================================
  * 5. 十三套建模定义
  *    统一「徽章底座（专属图腾贴图）+ 金环 + 台座」，其上按角色设定叠加专属立体构件
@@ -726,6 +739,8 @@ fs.writeFileSync(path.join(TEXTURES, 'board.png'), boardPNG);
 // 圆形徽章贴纸：每枚棋子脚下一枚，随棋子移动
 fs.writeFileSync(path.join(TEXTURES, 'decal.png'), decalPNG());
 console.log('  public/textures/decal.png          圆形徽章贴纸 (RGBA)');
+fs.writeFileSync(path.join(TEXTURES, 'shadow.png'), shadowPNG());
+console.log('  public/textures/shadow.png         接地软阴影贴片 (RGBA)');
 
 // 通用回退棋子（与早期版本一致的旋转体 + 通用符文贴纸组）
 const genericSuite = sigilSuite('olympus', 'generic');
@@ -765,4 +780,4 @@ for (const [key, def] of Object.entries(UNIT_MODELS)) {
 fs.writeFileSync(path.join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('  public/models/manifest.json        ' + Object.keys(manifest).length + ' 套模型清单');
 console.log('  public/textures/units/*.png        ' + Object.keys(manifest).length + ' × 4 张 PBR 贴纸');
-console.log('  public/textures/board.png / piece.png / decal.png  基础贴纸');
+console.log('  public/textures/board.png / piece.png / decal.png / shadow.png  基础贴纸');

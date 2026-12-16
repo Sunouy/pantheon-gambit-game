@@ -188,4 +188,14 @@ games2/
 - **三套可切换贴纸风格**：控制台「3D 贴纸」卡片提供 **浮雕石徽**（强法线 / 哑光）、**鎏金神像**（低粗糙 / 强环境反射）、**符文辉光**（辉光贴图拉满 / 发光徽章）；切换只调材质参数（`normalScale`、`roughness`、`emissiveIntensity`、`envMapIntensity`、`exposure`）与贴纸颜色，不换模型、不碰规则层。下方 4 格缩略图实时展示当前选中神祇的颜色 / 法线 / 金属粗糙 / 辉光贴图。
 - 顺带修掉一个隐患：权能金光脉冲原先会永久覆盖 `emissive`，现在脉冲结束后恢复各材质的静态发光基准，符文辉光贴图不会被刷成金色后熄灭。
 
-**验证**：6 个 JS 语法通过；**55 个 3D DOM id 无缺失**、2D 原有 32 个 DOM id 回归无缺失；importmap 与 3 个模块引用齐全；**14 个 GLB 二进制结构全 PASS**（每个 4 textures / 4 images，base / normal / ORM / emissive 索引齐全），且用官方 `GLTFLoader` **全部实际解析成功**（徽章材质同时具备 `map / normalMap / metalnessMap / roughnessMap / emissiveMap`）；真实 HTTP **102 项断言全 PASS**（14 个 `.glb` 返回 `model/gltf-binary`、13×4 张专属 PNG、`decal.png`、manifest、config，以及完整动作闭环）；规则层 vm 12 项回归全 PASS。资产可随时用 `node tools/make-assets.js` 重新生成。
+### 立体棋盘与强对比光影（v1.4）
+
+在贴纸之上继续解决「整体看着还是平」：棋盘本身是一张平面贴图、俯视角偏高、环境光过强把明暗压平。
+
+- **立体格子棋盘**：底层 `board.png` 上叠 **32 个有厚度的格子平台**（`BoxGeometry` + `EdgesGeometry` 描边），敌方区冷蓝 / 我方区暖紫，各自 `castShadow` / `receiveShadow`；格子间留 0.07 缝隙露出底层贴图形成暗缝，斜视角能看见侧壁。外加加厚底座与金色外框，整块棋盘成为有体积的实体。棋子、圆形徽章贴纸与所有地面光环统一抬到格子顶面 `y = TILE_TOP`，`Raycaster` 改为先命中立体格子顶面，摆位所见即所得。
+- **低角度镜头 + 3 个预设**：默认机位从 `(0, 8.6, 10.4)` 压到 `(0, 5.4, 9.2)`；控制台「立体镜头」卡片可切 **立体斜视 / 俯视战术 / 近景特写**（各带独立 fov 与 target），只动相机不改几何，`重置视角` 回到当前预设。
+- **强对比三点布光**：`HemisphereLight` 1.35 → 0.62，斜向主光 1.6 → 2.45 并加 `shadow.bias` / `normalBias`，新增冷色轮廓光，投影拉长、亮面暗面轮廓分明；`Fog` 收紧到 13–30 增强纵深。
+- **棋子放大与接地**：`baseScale` 0.80 → 1.00、自转略快；新增 `textures/shadow.png` 径向渐变软阴影贴片垫在棋子与格子之间，补足斜视角下的接触感，死亡时与徽章贴纸一起淡出。
+- 全程不动 GLB 结构、规则层与 API，只新增一张贴图与场景表现代码。
+
+**验证**：6 个 JS 语法通过；**57 个 3D DOM id 无缺失**、2D 原有 32 个 DOM id 回归无缺失；importmap 与 3 个模块引用齐全；**14 个 GLB 二进制结构全 PASS**（每个 4 textures / 4 images，base / normal / ORM / emissive 索引齐全），且用官方 `GLTFLoader` **全部实际解析成功**（徽章材质同时具备 `map / normalMap / metalnessMap / roughnessMap / emissiveMap`）；真实 HTTP **90 项断言全 PASS**（13 套专属 `.glb` + 回退模板正确返回 `model/gltf-binary`、13×4 张专属 PNG、`decal.png`、`shadow.png`、manifest、config，以及完整动作闭环）；规则层 vm 12 项回归全 PASS。资产可随时用 `node tools/make-assets.js` 重新生成。
