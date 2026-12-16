@@ -1,0 +1,23 @@
+# Pantheon Gambit / 《万神棋局》 — 运行依赖说明
+#
+# 重要：本项目后端由 Node.js 内置模块（http / fs / path / vm / url）编写，
+# 前端是纯静态 HTML + CSS + JavaScript，零第三方依赖。
+# 因此不需要 pip install，也不需要 npm install，此文件仅用于说明运行要求。
+#
+# === 运行要求 ===
+#   Node.js >= 18        https://nodejs.org/
+#   现代浏览器           Chrome / Edge / Firefox（用于打开 http://localhost:8080/）
+#   Windows 可选         双击 run.bat 或 start.bat 一键启动
+#
+# === 可选环境变量 ===
+#   PORT                默认 8080；端口被占用时设为 8081 等
+#                       Windows: set PORT=8081  然后  node server.js
+#
+# === 启动与验证 ===
+#   node server.js
+#   GET http://localhost:8080/api/health   应返回版本与会话数
+#
+# === 与作业模板的关系 ===
+#   实训模板中的 requirements.txt 用于 Python 项目列出 pip 依赖；
+#   本项目为 Node.js 零依赖项目，故此处以注释形式如实说明，不虚构任何 pip 包。
+#   详见 README.md 与 GAME_DESIGN_OUTLINE.md。
