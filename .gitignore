@@ -1,0 +1,21 @@
+# 运行时存档与日志
+saves/
+*.log
+
+# 文档转换中间产物（Word 成品也在 output/ 下，需要一起提交时删掉本行）
+output/
+
+# WorkBuddy 项目数据：不是临时缓存，不删除也不提交
+.workbuddy/
+
+# 作业辅助小工具（本地使用，不属于游戏项目）
+GitHub作业助手.html
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Node 依赖（当前项目零依赖，为后续扩展预留）
+node_modules/

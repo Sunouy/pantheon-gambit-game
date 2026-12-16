@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>万神棋局 Pantheon Gambit · v1.0 完整版</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div>
+      <h1>万神棋局 <span>Pantheon Gambit</span></h1>
+      <p class="subtitle">v1.0 · 前后端分离完整版 — 8 关试炼 / 神系羁绊 / 结算经济 / 棋盘实时动画</p>
+    </div>
+    <div class="head-right">
+      <div class="res-bar"><span>金币</span><b id="goldText">10</b><span>神性</span><b id="hpText">20</b></div>
+      <div class="stage-badge">第 <b id="stageNum">1</b> 关 · <span id="stageName">灰烬回廊</span></div>
+      <div class="head-meta"><span id="connStatus" class="conn connecting">连接中…</span><span class="gid">局 <b id="gameIdText">—</b></span></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="left">
+      <div class="zone-label">敌方区 · 上两行（按关卡预算生成对手）</div>
+      <div class="board-wrap">
+        <div id="board" class="board"></div>
+        <div id="battleLayer" class="battle-layer"></div>
+      </div>
+      <div class="zone-label">我方区 · 下两行（可拖放摆位）</div>
+
+      <div class="bench-wrap">
+        <div class="section-head">
+          <h2>备战席</h2>
+          <span id="capacityText" class="capacity"></span>
+        </div>
+        <div id="bench" class="bench"></div>
+      </div>
+
+      <div class="panel left-panel">
+        <h2>神系羁绊</h2>
+        <p class="hint">只统计上场的不同棋子，同名与升星不重复计数。加成在开战时写入我方战斗单位。</p>
+        <div id="synergies" class="synergies"></div>
+      </div>
+    </section>
+
+    <aside class="right">
+      <div class="panel">
+        <h2>招募商店</h2>
+        <p class="hint">点击卡片购买到备战席，右键任意棋子卖出。三个同名同星自动合成 2★，凑齐 3 个 2★ 连锁合成 3★。刷新 2 金，锁定后刷新会被拒绝；费用概率随关卡提升。</p>
+        <div id="shop" class="shop"></div>
+        <div class="shop-actions">
+          <button id="refreshBtn" class="act-btn"></button>
+          <button id="lockBtn" class="act-btn"></button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>战斗战报 <span id="battleResult" class="result-tag">—</span></h2>
+        <div class="battle-metrics">
+          <span>时间 <b id="battleTime">0.0s</b></span>
+          <span>我方存活 <b id="battlePlayer">0</b></span>
+          <span>敌方存活 <b id="battleEnemy">0</b></span>
+          <span>权能释放 <b id="battleCasts">0</b></span>
+        </div>
+        <div id="battleLog" class="log battle-log"></div>
+        <button id="speedBtn" class="act-btn speed-btn">播放速度 ×2（规则步长不变）</button>
+      </div>
+
+      <div class="panel">
+        <h2>单位状态</h2>
+        <p class="hint">权能槽：攻击 +10 / 受击 +5，满 100 自动释放后清零。棋盘上同步呈现移动、血条、权能闪光与伤害飘字。</p>
+        <div id="unitStatus" class="unit-status"></div>
+      </div>
+
+      <div class="panel">
+        <h2>本关结算</h2>
+        <div id="settlement" class="settlement"></div>
+      </div>
+
+      <div class="panel">
+        <h2>调试面板</h2>
+        <div id="debug" class="debug"></div>
+        <div id="log" class="log"></div>
+        <button id="debugGoldBtn" class="act-btn debug-gold">调试 +10 金（正式收入来自每关结算）</button>
+      </div>
+
+      <button id="battleBtn" class="battle-btn">开始战斗</button>
+      <button id="nextBtn" class="act-btn" disabled>重试本关 / 回到准备阶段</button>
+    </aside>
+  </main>
+</div>
+
+<div id="endOverlay" class="end-overlay">
+  <div class="end-card">
+    <div class="end-kicker">PANTHEON GAMBIT</div>
+    <h2 id="endTitle">诸神黄昏落幕</h2>
+    <p id="endReason"></p>
+    <p id="endStats" class="end-stats"></p>
+    <button id="restartBtn" class="act-btn restart-btn">重开一局</button>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script src="main.js"></script>
+</body>
+</html>

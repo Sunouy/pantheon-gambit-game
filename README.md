@@ -1,0 +1,134 @@
+# 《万神棋局》Pantheon Gambit — 运行与开发说明 v1.0
+
+前后端分离的完整可玩版本。后端用 **Node.js 内置模块**写成，零依赖、不需要 `npm install`；前端是纯静态页面，规则全部在服务端执行。
+
+---
+
+## 一、怎么跑起来（三步）
+
+1. 确认本机装了 Node.js（任意 18+ 版本，<https://nodejs.org/>）。
+2. **双击 `start.bat`**（Windows）。看到 `万神棋局 · 后端已启动` 就成了。
+3. 浏览器打开 **<http://localhost:8080/>**。
+
+停止服务：在启动窗口按 `Ctrl+C`。换端口：`PORT=8081 node server.js`。
+
+> 命令行等价写法：在项目目录执行 `node server.js`，然后访问上面的地址。
+
+**注意**：以前「双击 `index.html`」的方式不再可用。因为现在规则在服务端、前端用 `fetch` 调 API，`file://` 协议会被浏览器的同源策略拦住。这是前后端分离的必然代价，换来的是下面这些"后续方便操作"。
+
+---
+
+## 二、分离之后得到了什么
+
+| | 之前（纯网页 5 文件） | 现在（v1.0） |
+|---|---|---|
+| 启动 | 双击 index.html | 双击 start.bat，浏览器访问 localhost |
+| 规则在哪 | 浏览器里的 engine.js | 服务端 `shared/engine.js`，唯一权威 |
+| 改数值 | 改 data.js，刷新页面 | 改 `shared/data.js`，重启服务 |
+| 状态存哪 | 浏览器内存，刷新即丢 | 服务端会话 + `saves/*.json`，刷新/重启可续 |
+| 前端能否作弊 | 能（控制台直接改 state） | 不能，前端只提交动作白名单 |
+| 接数据库 / 多人 / 账号 | 基本要重写 | 只改后端一处，前端不动 |
+| 前端独立部署 | 不行 | 已开 CORS，可放任意静态托管 |
+
+---
+
+## 三、目录结构
+
+```
+games2/
+├── server.js              # 后端入口：静态服务 + REST API + vm 加载规则 + 文件存档
+├── start.bat              # Windows 一键启动
+├── README.md              # 本文件
+├── GAME_DESIGN_OUTLINE.md # 游戏开发大纲 v1.0（设计规格）
+├── shared/                # 【前后端共享 · 服务端权威】
+│   ├── data.js            #   全部数值与内容表：CONFIG / FACTIONS / UNITS / SHOP_ODDS / STAGES
+│   └── engine.js          #   纯函数规则层，绝不引用 DOM 或浏览器 API
+├── public/                # 【前端 · 只负责画】
+│   ├── index.html         #   页面骨架（只引用 style.css 与 main.js）
+│   ├── style.css          #   样式与动画
+│   └── main.js            #   API 调用、DOM 渲染、拖放、动画循环
+└── saves/                 # 每局一个 <gameId>.json 存档
+```
+
+**依赖方向严格单向**：`shared/data.js` → `shared/engine.js` → `server.js` → HTTP JSON → `public/main.js`。前端不加载 `data.js` 或 `engine.js`，只从 `/api/config` 拿显示用的内容表、从 `/api/game/:id` 拿状态视图。
+
+---
+
+## 四、数据流（一次点击发生了什么）
+
+```
+玩家点「购买」→ main.js: action('buy', {slot})
+             → POST /api/game/<id>/action
+             → server.js 查白名单，调 api.buyUnit(state, slot)
+             → engine.js 就地修改权威 state
+             → engine.js getView(state) 拍成纯 JSON
+             → 前端拿到 view，render() 重画界面
+```
+
+战斗推进同理：前端每 `200/倍速` 毫秒发一次 `step`，后端固定 `tick(0.2)`，**倍速只改请求间隔、不改规则步长**，所以同种子同操作结果完全一致。
+
+前端里少数几个 `isPlayerCell / getUnitStats / countCopies / canPlacePreview` 属于**只读推导**，只用于拖放高亮和商店提示；真正的合法性判定后端会再做一遍。
+
+---
+
+## 五、API 清单
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/api/health` | 健康检查，返回版本与会话数 |
+| GET | `/api/config` | 显示用内容表（CONFIG / 单位 / 阵营 / 关卡 / 概率） |
+| GET | `/api/saves` | 列出所有存档 |
+| POST | `/api/game` | 新建一局，返回 `gameId` 与 `view`；可传 `{seed}` |
+| GET | `/api/game/:id` | 取当前状态视图；内存没有时自动从存档恢复 |
+| POST | `/api/game/:id/action` | 提交动作，body 为 `{type, payload}` |
+| POST | `/api/game/:id/save` | 手动落盘 |
+| POST | `/api/game/:id/load` | 从存档覆盖内存状态 |
+
+动作白名单（服务端 `ACTIONS`，前端无法调用任意函数）：
+
+| type | payload | 对应规则 |
+|---|---|---|
+| `refresh` | — | 刷新商店（扣费） |
+| `lock` | — | 锁定/解锁商店 |
+| `buy` | `{slot}` | 购买并自动检查合成 |
+| `sell` | `{uid}` | 卖出返还 `费用 × 星级` |
+| `place` | `{uid, target:{zone,index}}` | 摆位 / 交换 |
+| `debugGold` | — | 调试 +10 金 |
+| `startBattle` | — | 生成关卡对手、应用羁绊、开战 |
+| `step` | `{dt}` | 推进战斗一帧，默认 0.2 |
+| `next` | — | 进入下一关 / 重试本关 |
+| `reset` | — | 兼容旧入口，仅清战斗状态 |
+| `restart` | — | 重开一局 |
+
+除 `step` 外每个成功动作都会自动写存档。响应统一为 `{ok, reason, view}`。
+
+---
+
+## 六、后续想扩展时，改哪里
+
+这些是"前后端分离"真正值钱的地方，每一处都在文档里有明确落点：
+
+- **加棋子 / 调平衡 / 改羁绊阈值**：只改 `shared/data.js`（`UNITS`、`FACTIONS.tiers/bonus`、`CONFIG`）。`engine.js` 按 `effect` 类型分发，不认识具体阵营名，加阵营也不用改逻辑。
+- **加关卡**：只改 `shared/data.js` 的 `STAGES`（预算 + 核心单位 + 奖励）。
+- **接数据库 / 账号**：只改 `server.js` 的 `writeSave` / `readSave` / `getGame`，把文件读写换成 SQL 或云存储，`games` Map 换成按用户索引。前端与规则层完全不动。
+- **做多人 / 8 人淘汰**：后端已有会话隔离与 `getView`，加房间与对阵匹配即可；`engine.js` 的战斗是纯函数，可直接复用。
+- **前端独立部署**：API 已带 `Access-Control-Allow-Origin: *`，把 `public/` 放到任意静态托管，再把 `main.js` 里的相对 `/api/...` 换成后端绝对地址即可。
+- **换新前端（React / 小程序）**：规则与状态全在 API 后面，表现层可整体替换。
+
+---
+
+## 七、常见问题
+
+- **页面一直显示"后端未连接"**：`start.bat` 没启动，或端口不是 8080。看启动窗口的提示。
+- **端口被占用**：`PORT=8081 node server.js`，然后访问 `http://localhost:8081/`。
+- **`node` 不是内部命令**：没装 Node.js，或装了但没加进 PATH。
+- **想从干净状态开始**：删掉 `saves/` 下的 `.json`，重启服务；页面里也有「重开一局」。
+- **换浏览器/清了 localStorage 会丢进度吗**：不会丢存档，但会新建一局；用 `/api/saves` 找到旧 `gameId` 可以恢复。
+
+---
+
+## 八、验证记录（v1.0 交付时）
+
+- 4 个 JS 文件语法检查通过；前端 32 个 DOM id 全部在 HTML 中存在。
+- **无 DOM 环境 54 项断言全 PASS**：羁绊 4 类效果、正式关卡生成、结算经济、结束判定、推进与重开、getView，以及阶段 1–4 全量回归。
+- **真实 HTTP 34 项断言全 PASS**：health / config / 静态资源 / 建局 / 取状态 / 权威校验 / 合成 / 摆位 / 锁定 / 开战 / 40 次 step / 结算 / 推进 / 存档 / 恢复 / 重开 / 白名单。
