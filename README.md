@@ -49,7 +49,13 @@ games2/
 ├── public/                # 【前端 · 只负责画】
 │   ├── index.html         #   页面骨架（只引用 style.css 与 main.js）
 │   ├── style.css          #   样式与动画
-│   └── main.js            #   API 调用、DOM 渲染、拖放、动画循环
+│   ├── main.js            #   API 调用、DOM 渲染、拖放、动画循环（2D 视图）
+│   ├── 3d.html            #   3D 神域视图页面（importmap + 控制台 HUD）
+│   ├── three-scene.js     #   Three.js 场景 / GLTFLoader / 动画 / API 联动
+│   ├── models/piece.glb   #   GLB 神格棋子模型（内嵌 piece.png 基础贴图）
+│   ├── textures/          #   基础贴图 board.png（8x4 棋盘）/ piece.png
+│   └── vendor/            #   本地化 three.module.js + 官方 GLTFLoader / OrbitControls
+├── tools/make-assets.js   # 程序化生成 GLB 与 PNG 资产（零依赖，可复现）
 └── saves/                 # 每局一个 <gameId>.json 存档
 ```
 
@@ -135,3 +141,22 @@ games2/
 - 4 个 JS 文件语法检查通过；前端 32 个 DOM id 全部在 HTML 中存在。
 - **无 DOM 环境 54 项断言全 PASS**：羁绊 4 类效果、正式关卡生成、结算经济、结束判定、推进与重开、getView，以及阶段 1–4 全量回归。
 - **真实 HTTP 34 项断言全 PASS**：health / config / 静态资源 / 建局 / 取状态 / 权威校验 / 合成 / 摆位 / 锁定 / 开战 / 40 次 step / 结算 / 推进 / 存档 / 恢复 / 重开 / 白名单。
+
+---
+
+## 九、3D 神域视图（实训扩展）
+
+对应实训要求「可以在之前的任何系统或作品中添加」+「参考技术栈：GLB 模型 + Three.js + 基础贴图 + 简单动画」，本模块**添加在《万神棋局》已有系统之上**：不新写规则、不新建后端，仍读同一个 `/api/game/:id`、同一套动作白名单、同一个 `pg_gameId` 与 `saves/<gameId>.json` 存档。2D 界面右上角有「3D 神域 ↗」入口，3D 页面也能返回 2D。
+
+打开方式：启动后端后访问 **<http://localhost:8080/3d.html>**（或 2D 界面右上角链接）。拖拽旋转、滚轮缩放。
+
+| 要求 | 落地 |
+|---|---|
+| GLB 模型 | `public/models/piece.glb`：底座 + 柱身 + 宝石尖顶，250 顶点 / 432 三角，含法线、UV、PBR 材质与内嵌贴图；由 `tools/make-assets.js` 纯 Node 手写 glTF 2.0 JSON + GLB 二进制生成，`GLTFLoader` 加载 |
+| Three.js | `public/vendor/three.module.js`（0.160.0，本地化，无 CDN / 无 npm），配 `importmap` 解析 `three`；官方 `GLTFLoader.js`、`OrbitControls.js`、`BufferGeometryUtils.js` 一并本地化 |
+| 基础贴图 | `public/textures/board.png`（8×4 棋盘，上冷下暖区分敌我区）与 `piece.png`（石面菱形刻纹 + 金色符文，同时内嵌进 GLB 的 `bufferView`）；均由生成脚本用 zlib 手写 PNG |
+| 简单动画 | 待机浮动、按规则层连续坐标平滑移动、攻击前冲回弹、权能金光脉冲、伤害/治疗/权能飘字、死亡缩小淡出；×1/×2/×4 只改 `step` 请求间隔，`tick(0.2)` 规则步长不变 |
+
+**架构一致性**：3D 表现层与 `public/main.js` 完全平级 —— 都只消费 `getView(state)` 的纯 JSON，不调用任何规则函数。战斗单位坐标 `x/y`、`fx` 事件、`hp/energy` 都来自服务端，画面不会与判定脱节。
+
+**验证**：`three-scene.js` 语法检查通过；19 个 DOM id 无缺失；importmap 与 3 个模块引用齐全；真实 HTTP 校验 11 个资源/接口（含 `.glb` 返回 `model/gltf-binary`）全部 200；用官方 `GLTFLoader` 解析 GLB 成功（1 mesh / 1 material / 1 texture，法线、UV、贴图齐全）。资产可随时用 `node tools/make-assets.js` 重新生成。

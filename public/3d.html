@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>万神棋局 · 3D 神域</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: #e8ecf6; }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; width: 100%; height: 100%; }
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .fx-text { position: absolute; transform: translate(-50%, -50%); font-weight: 800;
+    font-size: 20px; text-shadow: 0 2px 8px #000, 0 0 12px currentColor;
+    animation: rise .9s ease-out forwards; white-space: nowrap; }
+  .fx-text.dmg    { color: #ffd7a0; }
+  .fx-text.power  { color: #ffe27a; font-size: 25px; }
+  .fx-text.heal   { color: #9ff2b0; }
+  .fx-text.cast   { color: #ffe9a8; font-size: 17px; }
+  .fx-text.death  { color: #ff9a9a; font-size: 17px; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.8); }
+    20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -160%) scale(1.15); } }
+
+  .hud { position: fixed; z-index: 5; background: rgba(16, 22, 42, .82);
+    border: 1px solid rgba(140, 165, 220, .22); border-radius: 14px;
+    backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  #topbar { top: 14px; left: 14px; right: 14px; padding: 10px 16px;
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  #topbar h1 { margin: 0; font-size: 17px; letter-spacing: .06em; color: #e5c87a; }
+  #topbar .sub { font-size: 12px; color: #8b97b5; }
+  .stat { font-size: 13px; color: #9fb0d0; }
+  .stat b { color: #fff; font-size: 15px; margin: 0 3px; }
+  #conn { margin-left: auto; font-size: 12px; padding: 4px 10px;
+    border-radius: 20px; background: rgba(111,156,240,.16); color: #9fc0ff; }
+  #conn.off { background: rgba(240,110,110,.16); color: #ff9e9e; }
+
+  #panel { left: 14px; top: 76px; width: 236px; padding: 14px; }
+  #panel h2 { margin: 0 0 10px; font-size: 13px; color: #e5c87a; letter-spacing: .05em; }
+  .btn { display: block; width: 100%; margin: 6px 0; padding: 9px 10px; border-radius: 9px;
+    border: 1px solid rgba(140,165,220,.3); background: rgba(111,156,240,.14);
+    color: #e8ecf6; font-size: 13px; cursor: pointer; text-align: left;
+    transition: background .15s, transform .1s; }
+  .btn:hover { background: rgba(111,156,240,.32); }
+  .btn:active { transform: scale(.98); }
+  .btn.primary { background: linear-gradient(90deg, #b8934a, #e5c87a); color: #201a0c;
+    font-weight: 700; border-color: transparent; text-align: center; }
+  .btn.ghost { background: transparent; color: #9fb0d0; text-align: center; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  #battleInfo { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(140,165,220,.18);
+    font-size: 12px; line-height: 1.8; color: #9fb0d0; }
+  #battleInfo b { color: #fff; }
+
+  #legend { right: 14px; top: 76px; width: 196px; padding: 12px 14px; font-size: 12px;
+    line-height: 1.9; color: #9fb0d0; }
+  #legend h2 { margin: 0 0 6px; font-size: 13px; color: #e5c87a; }
+  #legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  #footer { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 7px 16px;
+    font-size: 12px; color: #8b97b5; }
+  #loading { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
+    justify-content: center; background: #0b1020; font-size: 15px; color: #e5c87a; }
+  #loading.hide { display: none; }
+  @media (max-width: 900px) { #legend { display: none; } #panel { width: 190px; } }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="fx-layer"></div>
+
+<div id="topbar" class="hud">
+  <h1>万神棋局 · 3D 神域</h1>
+  <span class="sub">GLB 模型 + Three.js + 基础贴图 + 简单动画</span>
+  <span class="stat">第 <b id="hRound">1</b> 关 · <span id="hStage">—</span></span>
+  <span class="stat">金币 <b id="hGold">10</b> 神性 <b id="hHp">20</b></span>
+  <span class="stat">阶段 <b id="hPhase">—</b></span>
+  <span id="conn">连接中…</span>
+</div>
+
+<div id="panel" class="hud">
+  <h2>神域控制台</h2>
+  <button class="btn primary" id="btnBattle">开始战斗</button>
+  <button class="btn" id="btnStep">单帧推进 tick(0.2)</button>
+  <button class="btn" id="btnAuto">自动播放 ▷</button>
+  <button class="btn" id="btnSpeed">播放速度 ×1（步长不变）</button>
+  <button class="btn" id="btnNext">下一关 / 重试本关</button>
+  <button class="btn ghost" id="btnNew">新建一局</button>
+  <button class="btn ghost" id="btnCam">重置视角</button>
+  <a class="btn ghost" href="/index.html" style="text-align:center;text-decoration:none;">返回 2D 界面</a>
+  <div id="battleInfo">
+    战斗时间 <b id="bTime">0.0s</b><br>
+    我方存活 <b id="bPlayer">0</b> · 敌方 <b id="bEnemy">0</b><br>
+    权能释放 <b id="bCasts">0</b> · 结果 <b id="bResult">—</b>
+  </div>
+</div>
+
+<div id="legend" class="hud">
+  <h2>神系色标</h2>
+  <div><span class="dot" style="background:#6f9cf0"></span>阿斯诸廷</div>
+  <div><span class="dot" style="background:#e2705f"></span>巨人血脉</div>
+  <div><span class="dot" style="background:#d8b45e"></span>奥林匹斯</div>
+  <div><span class="dot" style="background:#a982d8"></span>冥府与命运</div>
+  <div><span class="dot" style="background:#c05a5a"></span>敌方单位</div>
+  <div style="margin-top:6px;color:#7f8bab">上 2 行敌方区 · 下 2 行我方区</div>
+</div>
+
+<div id="footer" class="hud">拖拽旋转视角 · 滚轮缩放 · 棋子浮动 / 移动 / 攻击 / 权能 / 消散动画</div>
+<div id="loading">正在载入 GLB 神格棋子与神域贴图…</div>
+
+<script type="module" src="./three-scene.js"></script>
+</body>
+</html>
