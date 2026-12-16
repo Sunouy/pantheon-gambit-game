@@ -7,10 +7,10 @@
 ## 一、怎么跑起来（三步）
 
 1. 确认本机装了 Node.js（任意 18+ 版本，<https://nodejs.org/>）。
-2. **双击 `start.bat`**（Windows）。看到 `万神棋局 · 后端已启动` 就成了。
+2. **双击 `run.bat`**（或 `start.bat`，Windows）。看到 `万神棋局 · 后端已启动` 就成了。
 3. 浏览器打开 **<http://localhost:8080/>**。
 
-停止服务：在启动窗口按 `Ctrl+C`。换端口：`PORT=8081 node server.js`。
+停止服务：在启动窗口按 `Ctrl+C`。换端口（Windows）：先 `set PORT=8081`，再运行 `node server.js`。
 
 > 命令行等价写法：在项目目录执行 `node server.js`，然后访问上面的地址。
 
@@ -22,7 +22,7 @@
 
 | | 之前（纯网页 5 文件） | 现在（v1.0） |
 |---|---|---|
-| 启动 | 双击 index.html | 双击 start.bat，浏览器访问 localhost |
+| 启动 | 双击 index.html | 双击 run.bat / start.bat，浏览器访问 localhost |
 | 规则在哪 | 浏览器里的 engine.js | 服务端 `shared/engine.js`，唯一权威 |
 | 改数值 | 改 data.js，刷新页面 | 改 `shared/data.js`，重启服务 |
 | 状态存哪 | 浏览器内存，刷新即丢 | 服务端会话 + `saves/*.json`，刷新/重启可续 |
@@ -37,8 +37,11 @@
 ```
 games2/
 ├── server.js              # 后端入口：静态服务 + REST API + vm 加载规则 + 文件存档
-├── start.bat              # Windows 一键启动
-├── README.md              # 本文件
+├── run.bat                # Windows 一键启动（含 Node.js 环境检查）
+├── start.bat              # Windows 一键启动（简版）
+├── README.md              # 本文件：运行 / API / 扩展点
+├── RULES.md               # 游戏规则说明书（面向玩家与验收）
+├── requirements.txt       # 运行依赖说明（Node.js 零第三方依赖）
 ├── GAME_DESIGN_OUTLINE.md # 游戏开发大纲 v1.0（设计规格）
 ├── shared/                # 【前后端共享 · 服务端权威】
 │   ├── data.js            #   全部数值与内容表：CONFIG / FACTIONS / UNITS / SHOP_ODDS / STAGES
@@ -119,8 +122,8 @@ games2/
 
 ## 七、常见问题
 
-- **页面一直显示"后端未连接"**：`start.bat` 没启动，或端口不是 8080。看启动窗口的提示。
-- **端口被占用**：`PORT=8081 node server.js`，然后访问 `http://localhost:8081/`。
+- **页面一直显示"后端未连接"**：`run.bat` / `start.bat` 没启动，或端口不是 8080。看启动窗口的提示。
+- **端口被占用**：`set PORT=8081` 后运行 `node server.js`，然后访问 `http://localhost:8081/`。
 - **`node` 不是内部命令**：没装 Node.js，或装了但没加进 PATH。
 - **想从干净状态开始**：删掉 `saves/` 下的 `.json`，重启服务；页面里也有「重开一局」。
 - **换浏览器/清了 localStorage 会丢进度吗**：不会丢存档，但会新建一局；用 `/api/saves` 找到旧 `gameId` 可以恢复。
