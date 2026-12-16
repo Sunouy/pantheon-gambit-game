@@ -18,7 +18,7 @@
   #fx-layer { z-index: 6; }
 
   /* 跟随 3D 投影的单位标签 */
-  .unit-label { position: absolute; width: 96px; transform: translate(-50%, -100%);
+  .unit-label { position: absolute; width: 100px; transform: translate(-50%, -100%);
     text-align: center; font-size: 11px; line-height: 1.3;
     text-shadow: 0 1px 4px #000, 0 0 8px #000; transition: opacity .25s; }
   .unit-label .ul-name { font-weight: 700; color: #f2f5ff; white-space: nowrap;
@@ -48,18 +48,28 @@
   .hud { position: fixed; z-index: 5; background: rgba(16, 22, 42, .82);
     border: 1px solid rgba(140, 165, 220, .22); border-radius: 14px;
     backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-  #topbar { top: 14px; left: 14px; right: 14px; padding: 10px 16px;
-    display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-  #topbar h1 { margin: 0; font-size: 17px; letter-spacing: .06em; color: #e5c87a; }
-  #topbar .sub { font-size: 12px; color: #8b97b5; }
-  .stat { font-size: 13px; color: #9fb0d0; }
-  .stat b { color: #fff; font-size: 15px; margin: 0 3px; }
-  #conn { margin-left: auto; font-size: 12px; padding: 4px 10px;
+  .card-title { margin: 0 0 8px; font-size: 13px; color: #e5c87a; letter-spacing: .05em;
+    display: flex; align-items: center; gap: 6px; }
+  .card-title small { margin-left: auto; color: #7f8bab; font-weight: 400; letter-spacing: 0; }
+
+  /* 顶部状态块（对齐作业样板的方块式 HUD） */
+  #topbar { top: 14px; left: 14px; right: 14px; padding: 9px 14px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #topbar h1 { margin: 0; font-size: 17px; letter-spacing: .06em; color: #e5c87a; white-space: nowrap; }
+  #topbar .sub { font-size: 11px; color: #8b97b5; white-space: nowrap; }
+  .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sb { min-width: 58px; padding: 4px 9px; border-radius: 9px; text-align: center;
+    background: rgba(111,156,240,.10); border: 1px solid rgba(140,165,220,.26); }
+  .sb span { display: block; font-size: 10px; color: #8b97b5; }
+  .sb b { font-size: 16px; color: #fff; }
+  .sb i { font-style: normal; font-size: 11px; color: #8b97b5; }
+  .sb.gold b { color: #ffd97a; }
+  .sb.hp b { color: #9fe0b0; }
+  #conn { margin-left: auto; font-size: 12px; padding: 4px 10px; white-space: nowrap;
     border-radius: 20px; background: rgba(111,156,240,.16); color: #9fc0ff; }
   #conn.off { background: rgba(240,110,110,.16); color: #ff9e9e; }
 
-  #panel { left: 14px; top: 76px; width: 236px; padding: 14px; max-height: calc(100vh - 190px); overflow-y: auto; }
-  #panel h2 { margin: 0 0 10px; font-size: 13px; color: #e5c87a; letter-spacing: .05em; }
+  #panel { left: 14px; top: 84px; width: 236px; padding: 14px; max-height: calc(100vh - 196px); overflow-y: auto; }
   .btn { display: block; width: 100%; margin: 6px 0; padding: 9px 10px; border-radius: 9px;
     border: 1px solid rgba(140,165,220,.3); background: rgba(111,156,240,.14);
     color: #e8ecf6; font-size: 13px; cursor: pointer; text-align: left;
@@ -69,6 +79,7 @@
   .btn.primary { background: linear-gradient(90deg, #b8934a, #e5c87a); color: #201a0c;
     font-weight: 700; border-color: transparent; text-align: center; }
   .btn.ghost { background: transparent; color: #9fb0d0; text-align: center; }
+  .btn.tiny { padding: 5px 8px; margin: 4px 0; font-size: 11px; text-align: center; }
   .btn:disabled { opacity: .4; cursor: not-allowed; }
   #battleInfo { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(140,165,220,.18);
     font-size: 12px; line-height: 1.8; color: #9fb0d0; }
@@ -82,22 +93,44 @@
   .syn-item.on { color: #fff; }
   .syn-item.on .cnt { color: #ffd97a; font-weight: 700; }
   .syn-item .bonus { font-size: 10px; color: #9fe0b0; }
+  .syn-bar { height: 3px; margin: 3px 0 5px; border-radius: 2px; background: rgba(0,0,0,.4); overflow: hidden; }
+  .syn-bar i { display: block; height: 100%; background: linear-gradient(90deg,#e5c87a,#fff0c0); }
 
-  #legend { right: 14px; top: 76px; width: 200px; padding: 12px 14px; font-size: 12px;
-    line-height: 1.9; color: #9fb0d0; max-height: calc(100vh - 190px); overflow-y: auto; }
-  #legend h2 { margin: 0 0 6px; font-size: 13px; color: #e5c87a; }
+  /* 右侧信息栏：回合操作 / 单位详情 / 羁绊 / 规则速查 / 结算明细 */
+  #legend { right: 14px; top: 84px; width: 246px; padding: 12px 14px; font-size: 12px;
+    line-height: 1.75; color: #9fb0d0; max-height: calc(100vh - 196px); overflow-y: auto; }
+  .rcard { padding: 10px 0; border-top: 1px solid rgba(140,165,220,.18); }
+  .rcard:first-child { border-top: 0; padding-top: 0; }
+  .rcard p { margin: 0; font-size: 11px; line-height: 1.8; color: #9fb0d0; }
+  .rcard .hl { color: #ffe9a8; font-weight: 700; }
+  .rcard .tag { display: inline-block; padding: 1px 6px; margin: 2px 3px 2px 0; border-radius: 5px;
+    font-size: 10px; background: rgba(111,156,240,.16); color: #bcd0f5; }
+  #guideHead { font-size: 11px; color: #e5c87a; font-weight: 700; }
   #legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
-  #unitCard { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(140,165,220,.18);
-    font-size: 11px; line-height: 1.7; color: #9fb0d0; }
+  .rule-list { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.85; }
+  .rule-list li::marker { color: #e5c87a; }
+
   #unitCard.hide { display: none; }
+  #unitCard .uc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  #unitCard .uc-head img { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(229,200,122,.5); }
   #unitCard .uc-title { font-size: 14px; font-weight: 700; color: #ffe9a8; }
-  #unitCard .uc-row { display: flex; justify-content: space-between; }
-  #unitCard .uc-row b { color: #fff; font-weight: 600; }
+  #unitCard .uc-sub { font-size: 10px; color: #8b97b5; }
+  .uc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 8px 0; }
+  .uc-cell { padding: 5px 2px; border-radius: 7px; text-align: center;
+    background: rgba(111,156,240,.10); border: 1px solid rgba(140,165,220,.2); }
+  .uc-cell span { display: block; font-size: 10px; color: #8b97b5; }
+  .uc-cell b { font-size: 13px; color: #fff; }
   #unitCard .uc-skill { margin-top: 6px; padding: 6px 8px; border-radius: 8px;
-    background: rgba(229,200,122,.1); color: #e9d7a8; }
+    background: rgba(229,200,122,.1); color: #e9d7a8; font-size: 11px; line-height: 1.7; }
+  #unitCard .uc-foot { margin-top: 6px; font-size: 10px; color: #7f8bab; }
+  #settleBody.hide { display: none; }
+  #settleBody .st-row { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; }
+  #settleBody .st-row b { color: #fff; }
+  #settleBody .st-total { border-top: 1px solid rgba(140,165,220,.2); margin-top: 5px; padding-top: 5px; }
+  #settleBody .st-total b { color: #ffd97a; }
 
   /* 底部商店 + 备战席 */
-  #dock { bottom: 12px; left: 50%; transform: translateX(-50%); width: min(860px, calc(100vw - 540px));
+  #dock { bottom: 12px; left: 50%; transform: translateX(-50%); width: min(860px, calc(100vw - 560px));
     padding: 10px 12px; }
   #dock.hide { display: none; }
   .dock-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
@@ -108,28 +141,60 @@
   .mini-btn:hover { background: rgba(111,156,240,.32); }
   .mini-btn.locked { background: rgba(229,200,122,.22); color: #ffe9a8; }
   .dock-row { display: flex; gap: 6px; }
-  .shop-card { flex: 1; min-width: 0; padding: 7px 8px; border-radius: 9px; cursor: pointer;
+  .shop-card { flex: 1; min-width: 0; padding: 6px 7px; border-radius: 9px; cursor: pointer;
     border: 1px solid rgba(140,165,220,.28); background: rgba(111,156,240,.09);
-    transition: transform .1s, background .15s; }
+    display: flex; align-items: center; gap: 7px; transition: transform .1s, background .15s; }
   .shop-card:hover { background: rgba(111,156,240,.26); transform: translateY(-2px); }
   .shop-card.empty { border-style: dashed; opacity: .5; cursor: default; }
   .shop-card.empty:hover { transform: none; background: rgba(111,156,240,.09); }
+  .shop-card img { width: 34px; height: 34px; border-radius: 50%; flex: none;
+    border: 1px solid rgba(229,200,122,.35); }
+  .shop-card .sc-txt { min-width: 0; flex: 1; }
   .sc-name { font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  .sc-meta { font-size: 10px; color: #9fb0d0; margin-top: 2px; }
+  .sc-meta { font-size: 10px; color: #9fb0d0; margin-top: 2px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
   .sc-cost { float: right; color: #ffd97a; font-weight: 700; }
   .dock-sep { margin: 8px 0 6px; border-top: 1px solid rgba(140,165,220,.18);
     font-size: 11px; color: #8b97b5; padding-top: 6px; }
-  .bench-cell { flex: 1; min-width: 0; height: 40px; border-radius: 8px; cursor: pointer;
+  .bench-cell { flex: 1; min-width: 0; height: 42px; border-radius: 8px; cursor: pointer;
     border: 1px dashed rgba(140,165,220,.3); background: rgba(0,0,0,.18);
-    display: flex; align-items: center; justify-content: center; font-size: 11px;
+    display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px;
     color: #cfd8ec; text-align: center; transition: background .15s, border-color .15s; }
+  .bench-cell img { width: 26px; height: 26px; border-radius: 50%; }
   .bench-cell.filled { border-style: solid; background: rgba(111,156,240,.16); }
   .bench-cell:hover { background: rgba(111,156,240,.3); }
   .bench-cell.picked { border-color: #e5c87a; box-shadow: 0 0 10px rgba(229,200,122,.4); }
   #battleDockHint { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 8px 16px;
     font-size: 12px; color: #9fb0d0; }
   #battleDockHint.hide { display: none; }
+
+  /* 神祇图鉴：展示「一棋子一建模」 */
+  #btnCodex { position: fixed; z-index: 7; right: 14px; bottom: 12px; width: 246px;
+    padding: 9px 12px; border-radius: 11px; font-size: 12px; cursor: pointer; text-align: center;
+    background: rgba(16,22,42,.9); border: 1px solid rgba(229,200,122,.45); color: #ffe9a8; }
+  #btnCodex:hover { background: rgba(229,200,122,.2); }
+  #codex { position: fixed; z-index: 9; right: 14px; top: 84px; width: min(700px, calc(100vw - 300px));
+    max-height: calc(100vh - 110px); overflow-y: auto; padding: 16px; display: none; }
+  #codex.show { display: block; }
+  #codexWrap { display: grid; grid-template-columns: 1fr 220px; gap: 14px; }
+  #codexGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; align-content: start; }
+  .cx-item { display: flex; align-items: center; gap: 7px; padding: 6px; border-radius: 9px; cursor: pointer;
+    border: 1px solid rgba(140,165,220,.24); background: rgba(111,156,240,.08); }
+  .cx-item:hover, .cx-item.active { background: rgba(229,200,122,.16); border-color: rgba(229,200,122,.55); }
+  .cx-item img { width: 38px; height: 38px; border-radius: 50%; flex: none; }
+  .cx-item .cx-t { min-width: 0; }
+  .cx-item .cx-n { font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .cx-item .cx-m { font-size: 10px; color: #8b97b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #codexInspect { text-align: center; }
+  #inspectCanvas { width: 220px; height: 220px; border-radius: 12px;
+    background: radial-gradient(circle at 50% 40%, #1d2744, #0b1020 70%);
+    border: 1px solid rgba(140,165,220,.25); }
+  #inspectName { margin-top: 8px; font-size: 15px; font-weight: 700; color: #ffe9a8; }
+  #inspectMeta { font-size: 10px; color: #9fb0d0; line-height: 1.7; }
+  #codexFoot { margin-top: 10px; font-size: 11px; color: #8b97b5; line-height: 1.7;
+    border-top: 1px solid rgba(140,165,220,.18); padding-top: 8px; }
 
   #banner { position: fixed; z-index: 8; top: 33%; left: 50%; transform: translate(-50%, -50%);
     padding: 16px 42px; border-radius: 16px; text-align: center; pointer-events: none;
@@ -138,7 +203,7 @@
   #banner.show { opacity: 1; }
   #banner .b-title { font-size: 30px; font-weight: 800; color: #ffe9a8; letter-spacing: .12em; }
   #banner .b-sub { margin-top: 6px; font-size: 13px; color: #9fb0d0; }
-  #endOverlay { position: fixed; z-index: 9; inset: 0; display: none;
+  #endOverlay { position: fixed; z-index: 10; inset: 0; display: none;
     align-items: center; justify-content: center; background: rgba(6,9,20,.78); backdrop-filter: blur(6px); }
   #endOverlay.show { display: flex; }
   #endOverlay .card { padding: 32px 46px; border-radius: 20px; text-align: center;
@@ -147,12 +212,13 @@
   #endOverlay h2 { margin: 0 0 8px; font-size: 30px; color: #ffe9a8; letter-spacing: .1em; }
   #endOverlay p { margin: 4px 0 18px; font-size: 13px; color: #9fb0d0; }
   #endOverlay .btn { width: 180px; margin: 0 auto; }
-  #loading { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
+  #loading { position: fixed; inset: 0; z-index: 11; display: flex; align-items: center;
     justify-content: center; background: #0b1020; font-size: 15px; color: #e5c87a; }
   #loading.hide { display: none; }
-  @media (max-width: 1180px) { #dock { width: calc(100vw - 500px); } }
-  @media (max-width: 900px) { #legend { display: none; } #panel { width: 180px; }
-    #dock { width: calc(100vw - 210px); } .shop-card { padding: 5px; } }
+  @media (max-width: 1250px) { #dock { width: calc(100vw - 520px); } }
+  @media (max-width: 1000px) { #legend { display: none; } #btnCodex { width: 200px; }
+    #panel { width: 180px; } #dock { width: calc(100vw - 220px); } #codex { width: calc(100vw - 220px); }
+    #codexWrap { grid-template-columns: 1fr; } #inspectCanvas { width: 160px; height: 160px; } }
 </style>
 </head>
 <body>
@@ -163,14 +229,21 @@
 <div id="topbar" class="hud">
   <h1>万神棋局 · 3D 神域</h1>
   <span class="sub">GLB 模型 + Three.js + 基础贴图 + 简单动画</span>
-  <span class="stat">第 <b id="hRound">1</b> 关 · <span id="hStage">—</span></span>
-  <span class="stat">金币 <b id="hGold">10</b> 神性 <b id="hHp">20</b> 人口 <b id="hCap">0/4</b></span>
-  <span class="stat">阶段 <b id="hPhase">—</b></span>
+  <div class="stats">
+    <div class="sb"><span>波次</span><b id="hRound">1</b><i>/8</i></div>
+    <div class="sb hp"><span>生命</span><b id="hHp">20</b></div>
+    <div class="sb gold"><span>金币</span><b id="hGold">10</b></div>
+    <div class="sb"><span>上阵单位</span><b id="hCap">0/4</b></div>
+    <div class="sb"><span>羁绊激活</span><b id="hSyn">0/4</b></div>
+    <div class="sb"><span>权能释放</span><b id="hCasts">0</b></div>
+  </div>
+  <span id="hPhase" class="sub">阶段 —</span>
+  <button class="btn tiny ghost" id="btnRestartTop" style="width:auto;margin:0;padding:6px 12px;">重新开始</button>
   <span id="conn">连接中…</span>
 </div>
 
 <div id="panel" class="hud">
-  <h2>神域控制台</h2>
+  <h2 class="card-title">神域控制台 <small id="hStage">—</small></h2>
   <button class="btn primary" id="btnBattle">开始战斗</button>
   <button class="btn" id="btnStep">单帧推进 tick(0.2)</button>
   <button class="btn" id="btnAuto">自动播放 ▷</button>
@@ -184,18 +257,46 @@
     我方存活 <b id="bPlayer">0</b> · 敌方 <b id="bEnemy">0</b><br>
     权能释放 <b id="bCasts">0</b> · 结果 <b id="bResult">—</b>
   </div>
+  <div class="card-title" style="margin-top:10px">谱系羁绊 <small id="synActive">已激活 0 件</small></div>
   <div id="synList"></div>
 </div>
 
 <div id="legend" class="hud">
-  <h2>神系色标</h2>
-  <div><span class="dot" style="background:#6f9cf0"></span>阿斯诸廷</div>
-  <div><span class="dot" style="background:#e2705f"></span>巨人血脉</div>
-  <div><span class="dot" style="background:#d8b45e"></span>奥林匹斯</div>
-  <div><span class="dot" style="background:#a982d8"></span>冥府与命运</div>
-  <div><span class="dot" style="background:#c05a5a"></span>敌方单位</div>
-  <div style="margin-top:6px;color:#7f8bab">上 2 行敌方区 · 下 2 行我方区</div>
-  <div id="unitCard" class="hide"></div>
+  <div class="rcard">
+    <div class="card-title">回合操作</div>
+    <div id="guideHead">—</div>
+    <p id="guideBody">—</p>
+  </div>
+  <div class="rcard">
+    <div class="card-title">单位详情 <small>点击棋子查看</small></div>
+    <div id="unitCard" class="hide"></div>
+  </div>
+  <div class="rcard">
+    <div class="card-title">神系色标</div>
+    <div><span class="dot" style="background:#6f9cf0"></span>阿斯诸廷 <span class="tag">护甲</span></div>
+    <div><span class="dot" style="background:#e2705f"></span>巨人血脉 <span class="tag">攻击%</span></div>
+    <div><span class="dot" style="background:#d8b45e"></span>奥林匹斯 <span class="tag">权能伤害</span></div>
+    <div><span class="dot" style="background:#a982d8"></span>冥府与命运 <span class="tag">死亡回复</span></div>
+    <div><span class="dot" style="background:#c05a5a"></span>敌方单位</div>
+    <p style="margin-top:6px;color:#7f8bab">上 2 行敌方区 · 下 2 行我方区</p>
+  </div>
+  <div class="rcard">
+    <div class="card-title">结算明细 <small id="settleTag">—</small></div>
+    <div id="settleBody" class="hide"></div>
+  </div>
+  <div class="rcard">
+    <div class="card-title">规则速查</div>
+    <ul class="rule-list">
+      <li>棋盘 8×4；上两行敌方区，下两行我方区</li>
+      <li>商店 5 格 · 备战席 8 格 · 手动刷新 2 金</li>
+      <li>人口 = 3 + 当前关卡数，封顶 8</li>
+      <li>3 枚同名自动升星：★2 ×1.8、★3 ×3.2</li>
+      <li>权能槽：攻击 +10 / 受击 +5，满 100 自动释放</li>
+      <li>伤害 = 攻击 × 100 / (100 + 护甲)</li>
+      <li>30 秒超时：存活数 → 剩余血量 → 平局</li>
+      <li>每 10 金 +1 利息，上限 5；8 重试炼</li>
+    </ul>
+  </div>
 </div>
 
 <div id="dock" class="hud">
@@ -211,12 +312,29 @@
 </div>
 <div id="battleDockHint" class="hud hide">战斗中 / 结算中 · 观察 3D 棋子的移动、权能与伤害飘字；结算后点「下一关 / 重试本关」</div>
 
+<div id="btnCodex">◈ 神祇图鉴 · 13 套专属 GLB 建模（点击展开）</div>
+<div id="codex" class="hud">
+  <div class="card-title">神祇图鉴 <small>一棋子一建模 · 点击条目检视</small></div>
+  <div id="codexWrap">
+    <div id="codexGrid"></div>
+    <div id="codexInspect">
+      <canvas id="inspectCanvas" width="220" height="220"></canvas>
+      <div id="inspectName">—</div>
+      <div id="inspectMeta">从左侧选一枚神祇，查看它的独立 GLB 模型</div>
+    </div>
+  </div>
+  <div id="codexFoot">
+    每枚棋子都有独立的 <b>GLB 模型</b>（多 mesh / 多材质）、独立的 <b>PNG 图腾贴图</b>（内嵌进 GLB 同时用于界面图标），
+    以及按材质名标记的 <b>部件动画</b>（自转 / 浮动 / 脉动）。模型由 <code>tools/make-assets.js</code> 程序化生成，可一键复现。
+  </div>
+</div>
+
 <div id="banner"><div class="b-title" id="bannerTitle">—</div><div class="b-sub" id="bannerSub"></div></div>
 <div id="endOverlay"><div class="card">
   <h2 id="endTitle">诸神黄昏落幕</h2><p id="endReason"></p>
   <button class="btn primary" id="btnRestart">重开一局</button>
 </div></div>
-<div id="loading">正在载入 GLB 神格棋子与神域贴图…</div>
+<div id="loading">正在载入 13 套专属 GLB 神格棋子与神域贴图…</div>
 
 <script type="module" src="./three-scene.js"></script>
 </body>

@@ -152,10 +152,10 @@ games2/
 
 | 要求 | 落地 |
 |---|---|
-| GLB 模型 | `public/models/piece.glb`：底座 + 柱身 + 宝石尖顶，250 顶点 / 432 三角，含法线、UV、PBR 材质与内嵌贴图；由 `tools/make-assets.js` 纯 Node 手写 glTF 2.0 JSON + GLB 二进制生成，`GLTFLoader` 加载 |
+| GLB 模型 | **13 套「一棋子一建模」**：`public/models/<unitKey>.glb`，按角色设定各自造型（盾牌、火焰、纺锤、雷槌、单眼、渡船、冰晶、牧杖、金苹果、巨眼、王冠、三女神、触须）。每个 GLB 含 10–17 个 mesh / 8–12 种材质、法线、UV、PBR 参数与内嵌 PNG 贴图；由 `tools/make-assets.js` 纯 Node 手写 glTF 2.0 JSON + GLB 二进制生成，`GLTFLoader` 按 `unit.key` 加载。`piece.glb` 保留为加载失败时的回退模板 |
 | Three.js | `public/vendor/three.module.js`（0.160.0，本地化，无 CDN / 无 npm），配 `importmap` 解析 `three`；官方 `GLTFLoader.js`、`OrbitControls.js`、`BufferGeometryUtils.js` 一并本地化 |
-| 基础贴图 | `public/textures/board.png`（8×4 棋盘，上冷下暖区分敌我区）与 `piece.png`（石面菱形刻纹 + 金色符文，同时内嵌进 GLB 的 `bufferView`）；均由生成脚本用 zlib 手写 PNG |
-| 简单动画 | 待机浮动、按规则层连续坐标平滑移动、攻击前冲回弹、权能金光脉冲、伤害/治疗/权能飘字、死亡缩小淡出；×1/×2/×4 只改 `step` 请求间隔，`tick(0.2)` 规则步长不变 |
+| 基础贴图 | `textures/board.png`（8×4 棋盘，上冷下暖区分敌我区）、`textures/units/*.png`（13 张专属图腾：阵营底色 + 金环 + 各自符号，同时内嵌进对应 GLB 的 `bufferView` 作为 `baseColorTexture`）、`textures/piece.png`（通用石面贴图）；均由生成脚本用 zlib 手写 PNG |
+| 简单动画 | 待机浮动、按规则层连续坐标平滑移动、攻击前冲回弹、权能金光脉冲、伤害/治疗/权能飘字、死亡缩小淡出；另有按材质名 `AnimSpin_` / `AnimFloat_` / `AnimPulse_` 驱动的**部件动画**（光环自转、火焰浮动、宝石脉动）；×1/×2/×4 只改 `step` 请求间隔，`tick(0.2)` 规则步长不变 |
 
 **架构一致性**：3D 表现层与 `public/main.js` 完全平级 —— 都只消费 `getView(state)` 的纯 JSON，不调用任何规则函数。战斗单位坐标 `x/y`、`fx` 事件、`hp/energy` 都来自服务端，画面不会与判定脱节。
 
@@ -170,4 +170,12 @@ games2/
 - **结果反馈**：战斗结束弹出结果横幅（判定依据 + 结算金币 / 神性变化）、`RESULT` 阶段显示结算提示，`VICTORY / DEFEAT` 有结束覆盖层与重开按钮。
 - **氛围**：星尘粒子、地面金色光环呼吸、入场镜头缓降、命中弹跳、权能金光脉冲与飘字。
 
-**验证**：`three-scene.js` 语法检查通过；38 个 DOM id 无缺失；importmap 与 3 个模块引用齐全；真实 HTTP 校验资源/接口（含 `.glb` 返回 `model/gltf-binary`）全部 200；用官方 `GLTFLoader` 解析 GLB 成功（1 mesh / 1 material / 1 texture，法线、UV、贴图齐全）；**3D 界面所依赖的 API 闭环 16 项断言全 PASS**（购买 / 摆位 / 锁定 / 刷新 / 开战 / step 至结束 / `RESULT` 阶段 / 结算明细 / 羁绊 / 下一关回到 `PREP`）。资产可随时用 `node tools/make-assets.js` 重新生成。
+### 一棋子一建模与界面补全（v1.2）
+
+- **13 套专属 GLB 建模**：统一「徽章底座（专属图腾贴图）+ 金环 + 台座」，其上按角色设定叠加专属立体构件，因此风格统一而造型各异。`public/models/manifest.json` 记录每套模型的部件数 / 材质数 / 三角面 / 贴图路径，图鉴直接读它。
+- **阵营与敌我区分**：GLB 材质名以 `Tint_` 标记的部件在浏览器侧按 `FACTIONS[].color` 染色，敌方向红偏移；其余部件保留建模原色，不会被刷成一片单色。
+- **部件动画**：`AnimSpin_` 光环自转、`AnimFloat_` 火焰/触须上下浮动、`AnimPulse_` 宝石脉动，由材质名前缀自动识别，无需额外配置文件。
+- **神祇图鉴 + 独立模型检视器**：右下角「神祇图鉴」展开 13 项（各带专属 PNG 图标与 `.glb` 文件名），点击任意一项用**第二个 WebGLRenderer** 在独立画布里旋转展示该棋子的 GLB 模型，并显示部件数、三角面与贴图说明 —— 可直接核对「不同棋子不同建模」。
+- **界面补全**：顶部方块式状态栏（波次 / 生命 / 金币 / 上阵 / 羁绊激活 / 权能释放 / 阶段 / 重新开始）、右侧「回合操作」动态指引、「单位详情」6 宫格数值 + 图腾图标 + 技能描述 + 模型文件名、羁绊激活进度条、「结算明细」（基础收入 / 利息 / 奖励 / 神性损失 / 合计）、「规则速查」8 条；商店与备战席也加上贴图图标。
+
+**验证**：6 个 JS 语法通过；**52 个 DOM id 无缺失**、2D 原有 32 个 DOM id 回归无缺失；importmap 与 3 个模块引用齐全；**14 个 GLB 二进制结构全 PASS**，且用官方 `GLTFLoader` **全部实际解析成功**（每个 1 张内嵌贴图、多 mesh / 多材质、`Tint_` 与 `Anim` 标记齐全）；真实 HTTP **48 项断言全 PASS**（13 个 `.glb` 正确返回 `model/gltf-binary`、13 张 PNG、manifest、config，以及购买 / 摆位 / 锁定 / 解锁 / 刷新 / 开战 / step 至结束 / `RESULT` / 结算明细 / 羁绊 / 下一关 / 重开闭环）；规则层 vm 12 项回归全 PASS。资产可随时用 `node tools/make-assets.js` 重新生成。

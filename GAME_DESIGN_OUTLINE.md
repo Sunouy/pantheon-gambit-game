@@ -308,7 +308,9 @@ saves/         每局一个 <gameId>.json
 实训要求：「可以在之前的任何系统或作品中添加」+「参考技术栈通过 GLB 模型 + Three.js + 基础贴图 + 简单动画」。本扩展**添加在第 1–13 节定义的既有系统之上**，不改动任何规则、数值与后端接口。
 
 - 新增表现层 `public/3d.html` + `public/three-scene.js`，与 `public/main.js` 平级，同样只消费 `getView(state)` 的纯 JSON 视图；2D 界面右上角提供入口，两视图共享 `pg_gameId` 与同一份存档。
-- 资产全部程序化生成、零第三方依赖：`tools/make-assets.js` 用 zlib 手写 PNG、手写 glTF 2.0 JSON 与 GLB 二进制容器，产出 `public/models/piece.glb`（棋子模型，内嵌 `piece.png` 贴图）、`public/textures/board.png`（8×4 棋盘贴图）。
-- Three.js 0.160.0 与官方 `GLTFLoader` / `OrbitControls` / `BufferGeometryUtils` 本地化到 `public/vendor/`，用 `importmap` 解决 bare specifier；`server.js` 的 MIME 表补 `.glb`。
-- 动画只消费规则层已有的连续坐标 `x/y` 与 `fx` 事件：待机浮动、移动、攻击前冲、权能金光、伤害飘字、死亡消散；倍速只改 `step` 请求间隔，`tick(0.2)` 不变。这是阶段 4「规则先于画面」架构决定的直接收益 —— 换一套表现层，`shared/engine.js` 一行未动。
+- 资产全部程序化生成、零第三方依赖：`tools/make-assets.js` 用 zlib 手写 PNG、手写 glTF 2.0 JSON 与 GLB 二进制容器，产出 **13 套按角色设定的专属 GLB 模型** `public/models/<unitKey>.glb`（各 10–17 mesh / 8–12 材质，内嵌各自 PNG 图腾贴图）、`public/textures/units/*.png`（界面图标）、`public/textures/board.png`（8×4 棋盘）与 `public/models/manifest.json`（模型清单）。`piece.glb` 保留为回退模板。
+- 建模按数据表 12 棋子 + 1 召唤物逐一设计：盾牌、火焰、纺锤、雷槌、单眼、渡船、冰晶簇、牧杖、金苹果、巨眼与放射光芒、王冠与双翼、三女神、螺旋触须；统一「徽章底座 + 金环 + 台座」保证风格一致，专属构件保证造型各异。材质名前缀 `Tint_` 标记阵营染色部件、`AnimSpin_` / `AnimFloat_` / `AnimPulse_` 标记可做动画的部件。
+- Three.js 0.160.0 与官方 `GLTFLoader` / `OrbitControls` / `BufferGeometryUtils` 本地化到 `public/vendor/`，用 `importmap` 解决 bare specifier；`server.js` 的 MIME 表补 `.glb` / `.gltf`。
+- 动画只消费规则层已有的连续坐标 `x/y` 与 `fx` 事件：待机浮动、移动、攻击前冲、权能金光、伤害飘字、死亡消散，加上按材质名驱动的部件动画；倍速只改 `step` 请求间隔，`tick(0.2)` 不变。这是阶段 4「规则先于画面」架构决定的直接收益 —— 换一套表现层，`shared/engine.js` 一行未动。
+- 3D 页面可独立完成「招募 → 摆位 → 开战 → 结算 → 下一关」闭环，并含回合操作指引、单位详情 6 宫格、羁绊进度、结算明细、规则速查与**神祇图鉴**（第二个 WebGLRenderer 单独旋转检视每套 GLB 模型）。
 - 详见 `README.md` 第九节与 `RULES.md`（规则说明书，未因 3D 扩展改变）。

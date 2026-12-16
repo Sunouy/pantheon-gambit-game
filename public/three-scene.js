@@ -1,15 +1,18 @@
-/* three-scene.js — 《万神棋局》3D 神域视图（v1.1 界面完善版）
+/* three-scene.js — 《万神棋局》3D 神域视图（v1.2 · 一棋子一建模）
  *
- * 作业要求对应：
- *   GLB 模型      → GLTFLoader 加载 /models/piece.glb（tools/make-assets.js 程序化生成，内含基础贴图）
+ * 作业技术栈对应：
+ *   GLB 模型      → GLTFLoader 加载 /models/<unitKey>.glb（13 套专属建模，
+ *                    tools/make-assets.js 程序化生成，多 mesh / 多材质 / 内嵌贴图）
  *   Three.js      → 本文件 + public/vendor/three.module.js（本地化，无 CDN、无 npm）
- *   基础贴图      → /textures/board.png 棋盘贴图，GLB 内嵌 piece.png 棋子贴图
- *   简单动画      → 待机浮动、连续坐标移动、攻击前冲、命中弹跳、权能金光、伤害飘字、死亡消散
+ *   基础贴图      → /textures/board.png 棋盘贴图、/textures/units/*.png 棋子图腾贴图
+ *                    （同时内嵌进各自 GLB 的 baseColorTexture）
+ *   简单动画      → 待机浮动、连续坐标移动、攻击前冲、命中弹跳、权能金光、伤害飘字、
+ *                    死亡消散，以及按材质名 AnimSpin / AnimFloat / AnimPulse 驱动的部件动画
  *
  * 「添加到之前的系统」：本视图不另起一套规则，仍读同一个后端 /api/game/:id 与动作白名单，
  * 与 2D 界面共享 localStorage 的 pg_gameId 和 saves/<gameId>.json 存档。
- * 界面完善：3D 投影单位标签、商店/备战席可操作区、点击选中与详情卡、羁绊面板、
- * 战斗结果横幅、结算明细、结束画面、星尘氛围与入场镜头。
+ * 界面：3D 投影单位标签、商店/备战席、点击选中与详情卡、羁绊、回合操作指引、
+ *       结算明细、规则速查、结果横幅、结束画面、神祇图鉴与独立模型检视器。
  */
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
@@ -84,7 +87,6 @@ const glow = new THREE.Mesh(
 glow.rotation.x = -Math.PI / 2; glow.position.y = -0.3;
 scene.add(glow);
 
-/* 星尘氛围：纯几何粒子，缓慢旋转，不引入贴图依赖 */
 const dustPos = new Float32Array(260 * 3);
 for (let i = 0; i < 260; i++) {
   dustPos[i * 3] = (Math.random() - 0.5) * 26;
@@ -100,17 +102,28 @@ scene.add(dust);
 
 function worldOf(col, row) { return new THREE.Vector3(col - 3.5, 0, row - 1.5); }
 
-/* ---------------- GLB 棋子 ---------------- */
-let pieceTemplate = null;
-const pieces = new Map();          // uid -> piece
-let uidMeta = new Map();           // uid -> { key, star, side }
-let renderKey = '';                 // 'prep' | 'battle'
+/* ---------------- 13 套 GLB 棋子模型 ---------------- */
+const modelTemplates = new Map();   // unitKey -> THREE.Group（GLTFLoader 解析结果）
+let pieceTemplate = null;           // 通用回退模板
+let manifest = null;
+const pieces = new Map();           // uid -> piece
+let uidMeta = new Map();            // uid -> { key, star, side }
+let renderKey = '';
 let content = null, factionColor = {};
 
-function loadGLB() {
+function loadModel(url) {
   return new Promise((resolve, reject) => {
-    new GLTFLoader().load('./models/piece.glb', g => resolve(g.scene), undefined, reject);
+    new GLTFLoader().load(url, g => resolve(g.scene), undefined, reject);
   });
+}
+async function loadAllModels(mf) {
+  pieceTemplate = await loadModel('./models/piece.glb').catch(e => { console.error('回退 GLB 失败', e); return null; });
+  const keys = mf ? Object.keys(mf) : (content?.units || []).map(u => u.key);
+  await Promise.all(keys.map(async key => {
+    try { modelTemplates.set(key, await loadModel('./models/' + key + '.glb')); }
+    catch (e) { console.warn('模型加载失败，回退通用棋子：', key, e); modelTemplates.set(key, pieceTemplate); }
+  }));
+  console.log('已载入专属 GLB 模型：' + modelTemplates.size + ' 套');
 }
 function unitInfo(key) {
   return (content?.units || []).find(x => x.key === key) ||
@@ -121,22 +134,33 @@ function colorFor(unit, side) {
   const u = (content?.units || []).find(x => x.key === unit.key);
   return new THREE.Color((u && factionColor[u.faction]) || 0x6f9cf0);
 }
+function sigilUrl(key) { return './textures/units/' + key + '.png'; }
 
 function makePiece(unit, col, row, side, star, uid) {
   const outer = new THREE.Group();
   outer.userData.uid = uid;
-  const model = pieceTemplate.clone(true);
+  const tpl = modelTemplates.get(unit.key) || pieceTemplate;
+  const model = tpl ? tpl.clone(true) : new THREE.Group();
   model.userData.uid = uid;
-  const mat = pieceTemplate.getObjectByProperty('isMesh', true).material.clone();
-  mat.color.copy(colorFor(unit, side));
-  mat.emissive = new THREE.Color(0x000000);
-  mat.emissiveIntensity = 0;
-  model.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = true; o.receiveShadow = true; } });
-  const baseScale = 0.78 * (1 + 0.13 * ((star || 1) - 1));
+
+  // 每个 mesh 独立材质：Tint_ 按阵营/敌我染色，其余保留建模原色；AnimXxx_ 记录部件动画
+  const mats = [], animParts = [];
+  const c = colorFor(unit, side);
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material.clone();
+    o.material = m;
+    o.castShadow = true; o.receiveShadow = true;
+    mats.push(m);
+    if (m.name.startsWith('Tint_')) m.color.copy(c);
+    else if (side === 'enemy') m.color.lerp(new THREE.Color(0xc05a5a), 0.28);
+    const am = /^Anim(Spin|Float|Pulse)_/.exec(m.name);
+    if (am) animParts.push({ mesh: o, kind: am[1], y0: o.position.y, phase: Math.random() * 6.28 });
+  });
+  const baseScale = 0.80 * (1 + 0.13 * ((star || 1) - 1));
   model.scale.setScalar(baseScale);
   outer.add(model);
 
-  const c = colorFor(unit, side);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.43, 32),
     new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012;
@@ -151,7 +175,6 @@ function makePiece(unit, col, row, side, star, uid) {
   model.rotation.y = (side === 'enemy' ? Math.PI : 0) + Math.random() * 0.3;
   scene.add(outer);
 
-  // 跟随投影的 HTML 标签：名称 / 星级 / 生命条 / 权能槽
   const info = unitInfo(unit.key);
   const label = document.createElement('div');
   label.className = 'unit-label' + (side === 'enemy' ? ' enemy' : '');
@@ -162,7 +185,7 @@ function makePiece(unit, col, row, side, star, uid) {
   labelLayer.appendChild(label);
 
   return {
-    group: outer, model, mat, ring, sel, label,
+    group: outer, model, mats, animParts, ring, sel, label,
     hpEl: label.querySelector('.ul-bar.hp i'), enEl: label.querySelector('.ul-bar.en i'),
     target: new THREE.Vector3(p.x, 0, p.z), dead: false, pulse: 0, lunge: 0, bump: 0,
     phase: Math.random() * Math.PI * 2, star: star || 1, side, baseScale
@@ -186,7 +209,7 @@ function collectMeta(v) {
 }
 
 function syncPieces(v) {
-  if (!pieceTemplate) return;
+  if (!pieceTemplate && modelTemplates.size === 0) return;
   const key = v.phase === 'BATTLE' ? 'battle' : 'prep';
   if (key !== renderKey) { clearPieces(); renderKey = key; }
   let list;
@@ -318,19 +341,24 @@ function showUnitCard(uid) {
   const u = unitInfo(m.key), f = factionColor[u.faction] || '#6f9cf0';
   const p = pieces.get(uid);
   const inBattle = view?.phase === 'BATTLE';
-  const hpTxt = inBattle && p
-    ? Math.round(p.hpEl.style.width.replace('%', '') || 100) + '% 生命'
-    : u.hp + ' 生命';
+  const hpTxt = inBattle && p ? Math.round(parseFloat(p.hpEl.style.width) || 100) + '%' : '—';
+  const skill = u.skill
+    ? '<div class="uc-skill"><b>' + u.skill.name + '</b> · ' + u.skill.desc + '</div>' : '';
   $('unitCard').classList.remove('hide');
   $('unitCard').innerHTML =
-    '<div class="uc-title"><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + f + ';margin-right:6px"></span>' +
+    '<div class="uc-head"><img src="' + sigilUrl(m.key) + '" alt="">' +
+      '<div><div class="uc-title"><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + f + ';margin-right:5px"></span>' +
       u.name + ' <span style="color:#ffd97a">' + '★'.repeat(m.star) + '</span></div>' +
-    '<div class="uc-row"><span>阵营 / 定位</span><b>' + (content?.factions?.[u.faction]?.name || '—') + ' · ' + (u.role || '—') + '</b></div>' +
-    '<div class="uc-row"><span>费用</span><b>' + u.cost + ' 金</b></div>' +
-    '<div class="uc-row"><span>攻击 / 攻速</span><b>' + u.atk + ' / ' + u.as + '</b></div>' +
-    '<div class="uc-row"><span>当前</span><b>' + hpTxt + '</b></div>' +
-    (u.skill ? '<div class="uc-skill"><b>' + u.skill.name + '</b><br>' + u.skill.desc + '</div>' : '') +
-    '<div style="margin-top:6px;color:#7f8bab">点棋盘我方区格子上场 / 互换</div>';
+      '<div class="uc-sub">' + (content?.factions?.[u.faction]?.name || '—') + ' · ' + (u.role || '—') + ' · ' + u.cost + ' 金</div></div></div>' +
+    '<div class="uc-grid">' +
+      '<div class="uc-cell"><span>生命</span><b>' + u.hp + '</b></div>' +
+      '<div class="uc-cell"><span>攻击</span><b>' + u.atk + '</b></div>' +
+      '<div class="uc-cell"><span>射程</span><b>1</b></div>' +
+      '<div class="uc-cell"><span>攻速</span><b>' + u.as + '</b></div>' +
+      '<div class="uc-cell"><span>护盾</span><b>0</b></div>' +
+      '<div class="uc-cell"><span>剩余攻击</span><b>' + hpTxt + '</b></div>' +
+    '</div>' + skill +
+    '<div class="uc-foot">模型 ' + m.key + '.glb · 点棋盘我方区格子上场 / 互换</div>';
 }
 function updateRings(t) {
   pieces.forEach((p, uid) => {
@@ -341,9 +369,69 @@ function updateRings(t) {
   });
 }
 
+/* ---------------- 神祇图鉴 + 独立模型检视器 ---------------- */
+let inspRenderer = null, inspScene = null, inspCam = null, inspModel = null, inspKey = null;
+function initInspector() {
+  const canvas = $('inspectCanvas');
+  inspRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  inspRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  inspRenderer.setSize(220, 220, false);
+  inspRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  inspScene = new THREE.Scene();
+  inspCam = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+  inspCam.position.set(2.4, 2.1, 3.2);
+  inspCam.lookAt(0, 0.55, 0);
+  inspScene.add(new THREE.HemisphereLight(0xbcd0ff, 0x1b2033, 1.7));
+  const d = new THREE.DirectionalLight(0xffe9c4, 1.8); d.position.set(3, 6, 4); inspScene.add(d);
+  const pl = new THREE.PointLight(0xe5c87a, 0.9, 20); pl.position.set(-3, 3, -3); inspScene.add(pl);
+}
+function inspectModel(key) {
+  const tpl = modelTemplates.get(key) || pieceTemplate;
+  if (!tpl || !inspScene) return;
+  if (inspModel) inspScene.remove(inspModel);
+  inspModel = tpl.clone(true);
+  inspModel.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  inspScene.add(inspModel);
+  inspKey = key;
+  const u = unitInfo(key), mf = manifest?.[key] || {};
+  $('inspectName').textContent = u.name + (u.cost ? ' · ' + u.cost + ' 金' : ' · 召唤物');
+  $('inspectMeta').innerHTML = (content?.factions?.[u.faction]?.name || '—') + ' · ' + (u.role || '—') + '<br>' +
+    (mf.file || key + '.glb') + '<br>' + (mf.parts || '—') + ' 部件 / ' + (mf.tris || '—') + ' 三角面<br>' +
+    '内含专属 PNG 图腾贴图';
+  $('codexGrid').querySelectorAll('.cx-item').forEach(el => el.classList.toggle('active', el.dataset.key === key));
+}
+function initCodex() {
+  if (!manifest) return;
+  const keys = Object.keys(manifest).sort((a, b) =>
+    (unitInfo(a).cost - unitInfo(b).cost) || a.localeCompare(b));
+  $('codexGrid').innerHTML = keys.map(k => {
+    const u = unitInfo(k), f = factionColor[u.faction] || '#6f9cf0';
+    return '<div class="cx-item" data-key="' + k + '">' +
+      '<img src="' + sigilUrl(k) + '" alt="">' +
+      '<div class="cx-t"><div class="cx-n" style="color:' + f + '">' + u.name + '</div>' +
+      '<div class="cx-m">' + (u.cost ? u.cost + ' 金 · ' : '非招募 · ') + k + '.glb</div></div></div>';
+  }).join('');
+  $('codexGrid').querySelectorAll('.cx-item').forEach(el => {
+    el.onclick = () => inspectModel(el.dataset.key);
+  });
+  $('btnCodex').textContent = '◈ 神祇图鉴 · ' + keys.length + ' 套专属 GLB 建模（点击展开）';
+}
+$('btnCodex').onclick = () => {
+  const el = $('codex');
+  el.classList.toggle('show');
+  if (el.classList.contains('show') && !inspKey) inspectModel(Object.keys(manifest || {})[0] || null);
+};
+
 /* ---------------- 动画循环 ---------------- */
 const clock = new THREE.Clock();
 let introT = 0;
+function animateParts(p, dt, t) {
+  for (const a of p.animParts) {
+    if (a.kind === 'Spin') a.mesh.rotation.y += dt * 0.85;
+    else if (a.kind === 'Float') a.mesh.position.y = a.y0 + Math.sin(t * 2.1 + a.phase) * 0.035;
+    else if (a.kind === 'Pulse') a.mesh.scale.setScalar(1 + Math.sin(t * 3.4 + a.phase) * 0.09);
+  }
+}
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -361,10 +449,13 @@ function animate() {
     if (p.dead) {
       g.scale.multiplyScalar(1 - dt * 2.2);
       g.position.y -= dt * 0.35;
-      p.mat.transparent = true;
-      p.mat.opacity = Math.max(0, (p.mat.opacity ?? 1) - dt * 1.6);
+      p.mats.forEach(m => {
+        m.transparent = true;
+        m.opacity = Math.max(0, (m.opacity ?? 1) - dt * 1.6);
+      });
       p.label.style.display = 'none';
-      if (g.scale.x < 0.03 || p.mat.opacity <= 0) { removePiece(p); pieces.delete(uid); }
+      const gone = p.mats.length ? p.mats.every(m => m.opacity <= 0) : g.scale.x < 0.03;
+      if (gone || g.scale.x < 0.03) { removePiece(p); pieces.delete(uid); }
       return;
     }
     g.position.x += (p.target.x - g.position.x) * Math.min(1, dt * 7);
@@ -383,12 +474,11 @@ function animate() {
     }
     if (p.pulse > 0) {
       p.pulse = Math.max(0, p.pulse - dt * 1.8);
-      p.mat.emissive.setHex(0xffcc66);
-      p.mat.emissiveIntensity = p.pulse * 0.85;
+      p.mats.forEach(m => { m.emissive.setHex(0xffcc66); m.emissiveIntensity = p.pulse * 0.85; });
     }
+    animateParts(p, dt, t);
     p.model.rotation.y += dt * 0.12 * (p.side === 'player' ? 1 : -1);
-    // 标签跟随投影
-    const v3 = g.position.clone(); v3.y += 1.06; v3.project(camera);
+    const v3 = g.position.clone(); v3.y += 1.10; v3.project(camera);
     if (v3.z < -1 || v3.z > 1) { p.label.style.display = 'none'; }
     else {
       p.label.style.display = '';
@@ -399,6 +489,21 @@ function animate() {
   updateRings(t);
   controls.update();
   renderer.render(scene, camera);
+
+  // 图鉴检视器：仅展开时渲染，自转 + 部件动画
+  if (inspRenderer && $('codex').classList.contains('show')) {
+    if (inspModel) {
+      inspModel.rotation.y += dt * 0.55;
+      inspModel.traverse(o => {
+        if (o.isMesh && /^Anim(Spin|Float|Pulse)_/.test(o.material.name)) {
+          if (o.material.name.startsWith('AnimSpin')) o.rotation.y += dt * 0.9;
+          else if (o.material.name.startsWith('AnimFloat')) o.position.y = Math.sin(t * 2.2) * 0.03;
+          else o.scale.setScalar(1 + Math.sin(t * 3.2) * 0.08);
+        }
+      });
+    }
+    inspRenderer.render(inspScene, inspCam);
+  }
 }
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -440,15 +545,52 @@ function showBanner(title, sub) {
   bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 2800);
 }
 
-/* ---- HUD / 羁绊 / 商店 / 备战席 / 结算 ---- */
+/* ---- HUD / 指引 / 羁绊 / 商店 / 备战席 / 结算 ---- */
+function syncGuide(v) {
+  const phaseNames = { PREP: '布阵准备', BATTLE: '战斗进行', RESULT: '战后结算', SETTLE: '战后结算' };
+  const phase = phaseNames[v.phase] || v.phase;
+  $('guideHead').textContent = '第 ' + v.round + '/8 关 · ' + (v.stage?.name || '—') +
+    ' · 我方 ' + (v.onBoard || 0) + ' : 敌方 ' + (v.enemies || []).length +
+    ' · 当前模式：' + phase;
+  const g = {
+    PREP: '点击<span class="hl">商店卡片</span>购买棋子 → 在<span class="hl">备战席</span>点选棋子 → ' +
+          '点 3D 棋盘<span class="hl">下两行</span>格子上场或互换；点备战席空格可把场上棋子撤回。' +
+          '3 枚同名自动升星，准备好后点「开始战斗」。',
+    BATTLE: '观察 3D 棋子按规则层连续坐标<span class="hl">移动、攻击、释放权能</span>。' +
+            '可用「单帧推进 tick(0.2)」逐帧看，或「自动播放」×1/×2/×4 加速（步长不变）。' +
+            'WebGL 不可用时会自动回退为平面棋子，规则与判定完全一致。',
+    RESULT: '本场判定已完成，右侧<span class="hl">结算明细</span>列出基础收入、利息、通关奖励与神性损失。' +
+            '点「下一关 / 重试本关」继续。',
+    SETTLE: '本场判定已完成，点「下一关 / 重试本关」继续。'
+  };
+  $('guideBody').innerHTML = g[v.phase] || '点「重新开始」或「新建一局」再来一局。';
+}
 function syncSynergies(v) {
-  $('synList').innerHTML = (v.synergies || []).map(s => {
+  const list = v.synergies || [];
+  $('synList').innerHTML = list.map(s => {
     const next = s.next || s.tiers[s.tiers.length - 1];
+    const pct = Math.min(100, s.count / s.tiers[s.tiers.length - 1] * 100);
     return '<div class="syn-item ' + (s.tier ? 'on' : '') + '">' +
       '<span class="dot" style="background:' + s.color + '"></span>' +
       '<span class="nm">' + s.name + '</span><span class="cnt">' + s.count + '/' + next + '</span>' +
-      (s.tier ? '<span class="bonus">+' + s.bonus + '</span>' : '') + '</div>';
+      (s.tier ? '<span class="bonus">+' + s.bonus + '</span>' : '') + '</div>' +
+      '<div class="syn-bar"><i style="width:' + pct + '%"></i></div>';
   }).join('');
+  const active = list.filter(s => s.tier).length;
+  $('synActive').textContent = '已激活 ' + active + ' 件';
+  $('hSyn').textContent = active + '/' + list.length;
+}
+function syncSettle(v) {
+  const s = v.lastSettlement;
+  $('settleBody').classList.toggle('hide', !s);
+  $('settleTag').textContent = s ? (s.result || '') : '—';
+  if (!s) return;
+  $('settleBody').innerHTML =
+    '<div class="st-row"><span>基础收入</span><b>+' + s.income + ' 金</b></div>' +
+    '<div class="st-row"><span>利息</span><b>+' + s.interest + ' 金</b></div>' +
+    '<div class="st-row"><span>通关奖励</span><b>+' + s.reward + ' 金</b></div>' +
+    '<div class="st-row"><span>神性损失</span><b>' + (s.damage ? '-' + s.damage : '0') + '</b></div>' +
+    '<div class="st-row st-total"><span>合计获得</span><b>+' + s.goldGain + ' 金</b></div>';
 }
 function syncDock(v) {
   const prep = v.phase === 'PREP';
@@ -460,12 +602,13 @@ function syncDock(v) {
   $('btnLock').classList.toggle('locked', !!v.shopLocked);
   const owned = key => [...(v.board || []), ...(v.bench || [])].filter(Boolean).filter(u => u.key === key).length;
   $('shopRow').innerHTML = (v.shop || []).map((key, i) => {
-    if (!key) return '<div class="shop-card empty"><div class="sc-name">已售出</div></div>';
+    if (!key) return '<div class="shop-card empty"><div class="sc-txt"><div class="sc-name">已售出</div></div></div>';
     const u = unitInfo(key), f = factionColor[u.faction] || '#6f9cf0';
     return '<div class="shop-card" data-slot="' + i + '">' +
-      '<div class="sc-name"><span class="sc-cost">' + u.cost + '金</span>' + u.name + '</div>' +
+      '<img src="' + sigilUrl(key) + '" alt="">' +
+      '<div class="sc-txt"><div class="sc-name"><span class="sc-cost">' + u.cost + '金</span>' + u.name + '</div>' +
       '<div class="sc-meta"><span class="dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + f + '"></span>' +
-      (content?.factions?.[u.faction]?.name || '') + ' · 已有 ' + owned(key) + '</div></div>';
+      (content?.factions?.[u.faction]?.name || '') + ' · 已有 ' + owned(key) + '</div></div></div>';
   }).join('');
   $('shopRow').querySelectorAll('.shop-card[data-slot]').forEach(el => {
     el.onclick = () => action('buy', { slot: Number(el.dataset.slot) });
@@ -473,8 +616,8 @@ function syncDock(v) {
   $('benchRow').innerHTML = (v.bench || []).map((u, i) => {
     if (!u) return '<div class="bench-cell" data-bench="' + i + '">空</div>';
     const info = unitInfo(u.key);
-    return '<div class="bench-cell filled' + (selectedUid === u.uid ? ' picked' : '') + '" data-bench="' + i + '">' +
-      info.name + ' ' + '★'.repeat(u.star || 1) + '</div>';
+    return '<div class="bench-cell filled' + (selectedUid === u.uid ? ' picked' : '') + '" data-bench="' + i + '" title="' + info.name + '">' +
+      '<img src="' + sigilUrl(u.key) + '" alt=""><span>' + info.name.slice(0, 2) + '★'.repeat(u.star || 1) + '</span></div>';
   }).join('');
   $('benchRow').querySelectorAll('.bench-cell[data-bench]').forEach(el => {
     el.onclick = () => {
@@ -504,14 +647,17 @@ function applyView(v) {
   $('hGold').textContent = v.gold;
   $('hHp').textContent = v.hp;
   $('hCap').textContent = v.onBoard + '/' + v.capacity;
-  $('hPhase').textContent = v.phase;
+  $('hPhase').textContent = '阶段 ' + v.phase;
+  $('hCasts').textContent = v.battle?.casts ?? 0;
   $('bTime').textContent = (v.battle?.time ?? 0).toFixed(1) + 's';
   $('bPlayer').textContent = v.battle?.playerAlive ?? 0;
   $('bEnemy').textContent = v.battle?.enemyAlive ?? 0;
   $('bCasts').textContent = v.battle?.casts ?? 0;
   $('bResult').textContent = v.battle?.result || '—';
+  syncGuide(v);
   syncSynergies(v);
   syncDock(v);
+  syncSettle(v);
   syncEnd(v);
   const isBattle = v.phase === 'BATTLE';
   $('btnBattle').disabled = v.phase !== 'PREP' || v.onBoard === 0;
@@ -520,7 +666,6 @@ function applyView(v) {
   if (selectedUid != null && !uidMeta.has(selectedUid)) { selectedUid = null; $('unitCard').classList.add('hide'); }
   if (selectedUid != null) showUnitCard(selectedUid);
 
-  // 战斗结果横幅（同一结果只弹一次）
   const b = v.battle;
   if (b?.over && b.result && b.result !== '进行中') {
     const k = v.round + '|' + b.result + '|' + b.time;
@@ -576,6 +721,7 @@ $('btnNext').onclick = () => action('next');
 $('btnRefresh').onclick = () => action('refresh');
 $('btnLock').onclick = () => action('lock');
 $('btnRestart').onclick = () => { stopAuto(); action('restart'); };
+$('btnRestartTop').onclick = () => { stopAuto(); seenFx.clear(); action('restart'); };
 $('btnNew').onclick = async () => {
   stopAuto(); seenFx.clear(); clearPieces(); selectedUid = null; lastBannerKey = '';
   const r = await api('/api/game', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -585,14 +731,19 @@ $('btnNew').onclick = async () => {
 $('btnCam').onclick = () => { introT = 1; camera.position.copy(CAM_HOME); controls.target.set(0, 0, 0); controls.update(); };
 
 async function init() {
-  const [cfg] = await Promise.all([
+  const [cfg, mf] = await Promise.all([
     api('/api/config').catch(() => null),
-    loadGLB().then(g => { pieceTemplate = g; }).catch(e => console.error('GLB 加载失败', e))
+    api('/models/manifest.json').catch(() => null)
   ]);
   if (cfg?.content) {
     content = cfg.content;
     factionColor = Object.fromEntries(Object.entries(content.factions || {}).map(([k, f]) => [k, f.color]));
   }
+  manifest = mf;
+  await loadAllModels(mf);
+  initInspector();
+  initCodex();
+
   gameId = localStorage.getItem('pg_gameId');
   let r = gameId ? await api('/api/game/' + gameId).catch(() => null) : null;
   if (!r || !r.ok) {
